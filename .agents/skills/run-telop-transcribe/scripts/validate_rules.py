@@ -57,7 +57,7 @@ def main() -> int:
             errs.append(f"{where} func がない: {r.func}")
         if r.match != "func" and not r.src:
             errs.append(f"{where} from が空")
-        if r.mode == "auto" and r.match != "func" and r.rx.search("") is not None:
+        if r.mode == "auto" and r.rx is not None and r.rx.search("") is not None:
             errs.append(f"{where} 空文字に当たる（何にでも当たってしまう）")
     # note に書いた「A→B」の例で auto を試す。A に当てて B が出なければ知らせる（警告どまり）
     warns = []
@@ -65,7 +65,7 @@ def main() -> int:
         if r.mode != "auto" or r.match == "func":
             continue
         for a_, b_ in re.findall(r"([^\s（）/、]+)→([^\s（）/、。]+)", r.note):
-            if r.rx.search(a_) and r.apply(a_) != b_:
+            if r.finditer(a_) and r.apply(a_) != b_:
                 warns.append(f"{r.file}:{r.id} 例「{a_}→{b_}」が「{r.apply(a_)}」になる")
     sp = json.loads((a.rules_dir / "speakers.json").read_text(encoding="utf-8"))
     for role, sid in sp["roles"].items():

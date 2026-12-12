@@ -1,0 +1,2 @@
+term,kind,prompt,wrong_examples,note,source
+ゲストの名前,name,yes,,この回のゲスト。文字起こしの初期プロンプトに入る,skill

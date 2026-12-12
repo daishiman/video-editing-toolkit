@@ -4,11 +4,12 @@
 使い方:
   python3 apply_rules.py work/<案件ID>/telop/transcript.json            # 同じフォルダに書き出す
   python3 apply_rules.py transcript.json --out-dir work/<案件ID>/telop
+  rules/ に、学んだ直し（knowledge/rules/learned.csv）と書き出し先の override/ を重ねて当てる（--rules-dir で変えられる）。
 
 書き出すもの:
-  draft.tsv       id / speaker / text の3列。text は auto ルールを当てた後の本文。
-                  LLM はこれを proofread.tsv に写して text（と必要なら speaker）だけを直す。行と id は変えない。
-  review.md       行ごとの確認リスト（review ルールの候補、確信度の低い文字、話者や繰り返しの印、保護語の警告）
+  draft.tsv       id / speaker / text の3列。text は auto ルールを当てた後の本文（スクリプトが読む。LLM は読まない）
+  review.md       校正の作業表。全行の本文に、行ごとの確認すること（review ルールの候補、確信度の低い文字、
+                  話者や繰り返しの印、保護語の警告）を並べたもの。LLM はこれだけを読み、直す行だけを edits.tsv に書く
   proofread.json  原文・auto 後・効いたルール・候補・印をまとめた記録（check_proofread.py と compose_telops.py が読む）
 """
 from __future__ import annotations
@@ -16,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import unicodedata
 from collections import Counter
 from pathlib import Path
 
@@ -66,60 +68,84 @@ def write_draft(rows: list[dict], path: Path) -> None:
             f.write(f"{r['id']}\t{r['speaker']}\t{tsv_safe(r['auto'])}\n")
 
 
+FLAG_NOTE = {  # 作業表の末尾に載せる印の意味（出たものだけ）
+    "speaker_low_corr": "撮影素材と音がそろわず話者を決められなかった。文脈で決める",
+    "speaker_unclear": "左右の音量の差が小さく話者を決められなかった。文脈で決める",
+    "speaker_mixed": "1行に2人の声が入っている。替わる所に `｜@話者 本文` を入れる",
+    "refill": "聞き漏れを起こし直した行。前後の行と重なっていないか見る",
+    "repeat": "同じ文が3回以上続いた（無音での幻聴の恐れ）。重なりは <削除>",
+}
+
+
+def notes_of(r: dict) -> str:
+    """作業表の1行に付ける「確認すること」。無ければ空。"""
+    hits = Counter(f"{h['rule']}「{h['found']}」→{h['suggest'] or '削除'}" for h in r["review"])
+    out = [k + (f"×{n}" if n > 1 else "") for k, n in hits.items()]
+    # 句読点や auto で消えた文字は確かめようがないので出さない
+    if low := "".join(c for c in r["low_confidence"] if c in r["auto"] and not unicodedata.category(c).startswith("P")):
+        out.append(f"自信なし「{low}」")
+    if r["protect_lost"]:
+        out.append(f"警告 auto が保護語 {','.join(r['protect_lost'])} を消した（原文: {r['raw']}）")
+    if rest := [f for f in r["flags"] if f not in ("speaker_unknown", "protect_lost")]:
+        out.append("印 " + ",".join(rest))
+    return " / ".join(out)
+
+
 def write_review(rows: list[dict], rules: list[rl.Rule], src: Path, path: Path) -> int:
+    """校正で LLM が読む作業表。全行の本文と、行ごとの確認することを1つにまとめる（draft.tsv を別に読ませない）。"""
     by_id = {r.id: r for r in rules}
     applied = Counter(i for r in rows for i in r["applied"])
     review = Counter(h["rule"] for r in rows for h in r["review"])
     flags = Counter(f for r in rows for f in r["flags"])
-    todo = [r for r in rows if r["review"] or r["low_confidence"] or set(r["flags"]) - {"speaker_unknown"}]
-    top = lambda c: "、".join(f"{k}×{v}" for k, v in c.most_common(12)) or "なし"  # noqa: E731
+    notes = {r["id"]: notes_of(r) for r in rows}
+    todo = sum(1 for n in notes.values() if n)
+    top = lambda c, k: "、".join(f"{i}×{v}" for i, v in c.most_common(k)) or "なし"  # noqa: E731
     out = [
-        "# 校正の確認リスト（apply_rules.py が作成）", "",
-        f"- 入力: `{src}`",
-        f"- 行: {len(rows)}（確認が要る行: {len(todo)}）",
-        f"- auto で直した箇所: {sum(applied.values())}（{top(applied)}）",
-        f"- review の候補: {sum(review.values())}（{top(review)}）",
-        f"- 印: {top(flags)}", "",
-        "draft.tsv を proofread.tsv に写し、text 列を直す（行と id は変えない。消す行は text を空にする）。",
-        "1行を2枚のテロップに分けるときは `｜` を入れ、話者が変わる部分は `｜@staff 本文` のように先頭に話者を書く。", "",
-        "## 行ごとの候補", "",
+        "# 校正の作業表（apply_rules.py が作成。校正で読むのはこれと project.md だけ）", "",
+        f"入力 `{src}`。行 {len(rows)}、確認することがある行 {todo}（「←」の後）。"
+        f"auto で直した箇所 {sum(applied.values())}（{top(applied, 5)}）。",
+        "直す行だけを edits.tsv に `id<タブ>直した本文` で書く。話者を変えるなら本文の頭に `@staff ` などを付け、"
+        f"行ごと消すなら `{rl.DELETE_MARK}` と書く。書かなかった行は下の本文のまま使う（references/proofread-guide.md）。", "",
+        "## 本文（id・話者・本文 ← 確認すること）", "",
     ]
-    for r in todo:
-        out.append(f"- **{r['id']}** {fmt(r['start'])} {r['speaker']}　{r['auto'] or '（空）'}")
-        if r["raw"] != r["auto"]:
-            out.append(f"  - 原文: {r['raw']}")
-        for h in r["review"]:
-            sug = f"「{h['suggest']}」" if h["suggest"] else "削除"
-            out.append(f"  - {h['rule']}「{h['found']}」→ {sug}？")
-        if r["low_confidence"]:
-            out.append(f"  - 聞き取りに自信がない文字: {r['low_confidence']}")
-        if r["protect_lost"]:
-            out.append(f"  - 警告: auto が保護語を消した {r['protect_lost']}（ルールの見直しが要る）")
-        rest = [f for f in r["flags"] if f not in ("speaker_unknown", "protect_lost")]
-        if rest:
-            out.append(f"  - 印: {', '.join(rest)}")
+    for r in rows:
+        line = f"{r['id']}\t{r['speaker']}\t{r['auto'] or '（空）'}"
+        out.append(f"{line}\t← {notes[r['id']]}" if notes[r["id"]] else line)
     order = {r.id: n for n, r in enumerate(rules)}
-    used = sorted(set(review) | set(applied), key=order.get)
-    out += ["", "## ルールの説明（この案件で使ったものだけ）", ""]
-    out += [f"- {i}（{by_id[i].mode}）{by_id[i].note or f'{by_id[i].src} → {by_id[i].to}'}" for i in used]
+    out += ["", "## 確認することの意味（この回に出たものだけ）", ""]
+    out += [f"- {i} {by_id[i].note or f'{by_id[i].src} → {by_id[i].to}'}" for i in sorted(review, key=order.get)]
+    out += [f"- 印 {f}: {FLAG_NOTE[f]}" for f in FLAG_NOTE if flags[f]]
+    out += ["- 自信なし: whisper が自信のなかった文字。文脈と台本で決まるときだけ直し、決まらなければそのまま（推測で別の語にしない）"]
+    if flags["speaker_unknown"]:
+        out += [f"- 話者 unknown（{flags['speaker_unknown']} 行）: 分かれば @kobayashi か @staff を付ける。質問・相槌は staff"]
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
-    return len(todo)
+    return todo
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("transcript", type=Path, help="transcribe.py（と label_speakers.py）の出力")
     ap.add_argument("--out-dir", type=Path, help="書き出し先（省略時は transcript.json と同じフォルダ）")
-    ap.add_argument("--rules-dir", type=Path, default=rl.RULES_DIR)
-    ap.add_argument("--force", action="store_true", help="proofread.tsv が既にあっても draft を作り直す")
+    ap.add_argument("--rules-dir", type=Path,
+                    help="ルールのフォルダ（省略時は rules/ に、学んだ直しと書き出し先の override/ を重ねる。pipeline と同じ）")
+    ap.add_argument("--force", action="store_true", help="edits.tsv・proofread.tsv が既にあっても draft を作り直す")
     a = ap.parse_args()
 
     out = a.out_dir or a.transcript.parent
     out.mkdir(parents=True, exist_ok=True)
-    if (out / "proofread.tsv").exists() and not a.force:
-        print(f"{out / 'proofread.tsv'} があります。校正済みの作業を上書きしないよう止めました（作り直すなら --force）。",
+    done = [n for n in ("edits.tsv", "proofread.tsv") if (out / n).exists()]
+    if done and not a.force:
+        print(f"{out} に {'・'.join(done)} があります。校正済みの作業とずれないよう止めました（作り直すなら --force）。",
               file=sys.stderr)
         return 2
+    if a.rules_dir is None:
+        try:
+            a.rules_dir, notes = rl.rules_for(out)
+        except (ValueError, KeyError, OSError) as e:  # 知らないファイル名、壊れた JSON・CSV
+            print(f"{out / rl.OVERRIDE} を重ねられません: {e}", file=sys.stderr)
+            return 1
+        for n in notes:
+            print(n)
     tr = json.loads(a.transcript.read_text(encoding="utf-8"))
     rules = rl.load_rules(a.rules_dir)
     rows = build(tr, rules)
@@ -130,7 +156,7 @@ def main() -> int:
     (out / "proofread.json").write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
     n_auto = sum(len(r["applied"]) for r in rows)
     print(f"行 {len(rows)}、auto で直した行 {sum(1 for r in rows if r['applied'])}（ルール適用 {n_auto} 回）、"
-          f"確認が要る行 {n_todo} → {out / 'draft.tsv'}, review.md, proofread.json")
+          f"確認することがある行 {n_todo} → {out / 'review.md'}（校正の作業表）, draft.tsv, proofread.json")
     return 0
 
 

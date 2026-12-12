@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
-"""LLM が直した proofread.tsv を、draft.tsv と rules/ に照らして監査する（step4）。
+"""LLM の校正を draft.tsv に当てて proofread.tsv を作り、rules/ に照らして監査する（step4）。
 
 使い方:
   python3 check_proofread.py work/<案件ID>/telop            # 監査だけ
   python3 check_proofread.py work/<案件ID>/telop --fix      # auto ルールを当て直して proofread.tsv に書き戻す
 
+edits.tsv（LLM が直す行だけを `id<TAB>本文` で書いたもの）があれば、毎回それを draft.tsv に当てて
+proofread.tsv を作り直してから監査する。edits.tsv が無ければ、手で作った proofread.tsv をそのまま監査する。
+
 NG（直すまで次へ進めない。終了コード 1）:
-  行数・id が draft.tsv と違う / 話者 id が speakers.json に無い / 列の数が違う
+  edits.tsv の形が違う・draft.tsv に無い id がある / 行数・id が draft.tsv と違う / 話者 id が speakers.json に無い / 列の数が違う
   句読点・全角スペース・行頭行末の空白が残っている / auto ルールがまだ当たる（--fix で直る）
 注意（目で確かめる。終了コード 0）:
   保護語が減った / 原文から大きく変わった（要約していないか） / 話者が unknown のまま / 見慣れない記号
+  確信度の低い文字を書き換えた（推測で直していないか）
 参考:
   review の候補が残っている数（残してよいものもある）、消した行の数
+書き出すもの:
+  listen.md  人が音声を聞き直す所の一覧（時刻つき）。確信度の低い文字を含む行を、書き換えた行から順に並べる
 """
 from __future__ import annotations
 
@@ -31,6 +37,22 @@ SIMILARITY_WARN = 0.6  # draft との一致率がこれ未満なら「要約し�
 SHOW = 8  # 種類ごとに表示する件数
 
 
+def mmss(sec: float) -> str:
+    return f"{int(sec // 60):02d}:{sec % 60:05.2f}"
+
+
+def write_listen(rows: list[tuple[bool, dict, str, str]], path: Path) -> None:
+    """確信度の低い文字を含む行を、人が聞き直す一覧にする。書き換えた行（推測の恐れ）を先に出す。"""
+    rows = sorted(rows, key=lambda x: (not x[0], x[1]["start"]))
+    out = ["# 人が音声を聞き直す所", "",
+           "whisper が自信のなかった文字（確信度が低い）を含む行です。",
+           "「書き換え」は校正で別の語にした行で、推測で直している恐れがあります。音声を聞いて確かめてください。", "",
+           "| 時刻 | 書き換え | 自信がない文字 | 下書き | 校正後 |", "|---|---|---|---|---|"]
+    for changed, j, before, after in rows:
+        out.append(f"| {mmss(j['start'])} | {'書き換え' if changed else ''} | {j['low_confidence']} | {before} | {after} |")
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
 def odd_symbols(text: str, allowed: str) -> set[str]:
     return {c for c in text if unicodedata.category(c)[0] in "PS" and c not in allowed and c not in "｜|@_"}
 
@@ -42,15 +64,26 @@ def main() -> int:
     ap.add_argument("--fix", action="store_true", help="auto ルールを当て直して proofread.tsv に書き戻す")
     a = ap.parse_args()
 
-    draft_p, proof_p = a.dir / "draft.tsv", a.dir / "proofread.tsv"
-    if not proof_p.exists():
-        print(f"{proof_p} がありません。draft.tsv を写して校正してから実行してください。", file=sys.stderr)
+    draft_p, proof_p, edits_p = a.dir / "draft.tsv", a.dir / "proofread.tsv", a.dir / "edits.tsv"
+    if not proof_p.exists() and not edits_p.exists():
+        print(f"{edits_p} がありません。直す行だけを `id<タブ>本文` で書いてから実行してください（references/proofread-guide.md）。",
+              file=sys.stderr)
         return 2
     rules = rl.load_rules(a.rules_dir)
     speakers = set(json.loads((a.rules_dir / "speakers.json").read_text(encoding="utf-8"))["speakers"])
     allowed = json.loads((a.rules_dir / "format.json").read_text(encoding="utf-8"))["allowed_symbols"]
     try:
-        draft, proof = rl.read_tsv(draft_p), rl.read_tsv(proof_p)
+        draft = rl.read_tsv(draft_p)
+        if edits_p.exists():  # edits.tsv が正。proofread.tsv はそこから毎回作る
+            edits, errors = rl.read_edits(edits_p)
+            built, more = rl.apply_edits(draft, edits)
+            if errors + more:
+                print(f"NG edits.tsv: {len(errors + more)} 件", *(f"   {m}" for m in (errors + more)[:SHOW]), sep="\n")
+                return 1
+            rl.write_tsv(built, proof_p)
+            print(f"edits.tsv の {len(edits)} 行を draft.tsv に当てて {proof_p.name} を作りました"
+                  + ("（直しが 0 行。校正を忘れていないか）" if not edits else ""))
+        proof = rl.read_tsv(proof_p)
     except ValueError as e:
         print(f"NG {e}", file=sys.stderr)
         return 1
@@ -64,6 +97,9 @@ def main() -> int:
         first = next((i for i, (x, y) in enumerate(zip(dids, pids)) if x != y), min(len(dids), len(pids)))
         add(ng, "行数・id", f"draft {len(dids)} 行 / proofread {len(pids)} 行。最初のずれ: {first + 2} 行目付近")
     by_id = {r["id"]: r for r in draft}
+    meta_p = a.dir / "proofread.json"  # apply_rules.py が書く。時刻と確信度の低い文字がある
+    meta = {str(r["id"]): r for r in json.loads(meta_p.read_text(encoding="utf-8"))["rows"]} if meta_p.exists() else {}
+    listen: list[tuple[bool, dict, str, str]] = []
     order = {r["id"]: i for i, r in enumerate(draft)}
     texts = {"draft": [r["text"] for r in draft],
              "proof": [" ".join(t for _, t in rl.split_parts(r["text"], r["speaker"])) for r in proof]}
@@ -109,17 +145,24 @@ def main() -> int:
                 wb, wa = (rl.protect_counts(" ".join(neighbors(r["id"], key)), rules) for key in ("draft", "proof"))
                 if lost := [k for k in lost if wa[k] < wb[k]]:
                     add(warn, "保護語が減った", f"{tag}: {', '.join(lost)}「{d['text']}」→「{body}」")
+            if (j := meta.get(r["id"])) and j.get("low_confidence"):
+                # 下書きに残っている「自信がない文字」が校正後に消えていたら、そこを書き換えている
+                gone = Counter(j["low_confidence"]) & Counter(d["text"]) - Counter(body)
+                listen.append((bool(gone), j, d["text"], body))
+                if gone:
+                    add(warn, "確信度の低い文字を書き換えた（推測で直していないか。listen.md）",
+                        f"{tag} {mmss(j['start'])}: {''.join(gone.elements())}「{d['text']}」→「{body}」")
             ratio = difflib.SequenceMatcher(None, d["text"], body, autojunk=False).ratio()
             if ratio < SIMILARITY_WARN:
                 add(warn, "原文から大きく変わった（要約していないか）", f"{tag}: {ratio:.2f}「{d['text']}」→「{body}」")
 
+    if listen:
+        write_listen(listen, a.dir / "listen.md")
     if unknown:
-        add(warn, "話者が unknown のまま", "id " + ", ".join(dict.fromkeys(unknown)))
+        ids = list(dict.fromkeys(unknown))
+        add(warn, f"話者が unknown のまま（{len(ids)} 行。書き出しでは主話者のトラックに入る）", "id " + ", ".join(ids))
     if a.fix and fixed:
-        with proof_p.open("w", encoding="utf-8") as f:
-            f.write("\t".join(rl.TSV_HEADER) + "\n")
-            for r in proof:
-                f.write(f"{r['id']}\t{r['speaker']}\t{r['text']}\n")
+        rl.write_tsv(proof, proof_p)
         ng.pop("auto ルールがまだ当たる", None)
         print(f"--fix: {fixed} 箇所に auto ルールを当てて {proof_p} に書き戻しました")
 
@@ -132,7 +175,10 @@ def main() -> int:
                 print(f"   …ほか {len(msgs) - SHOW} 件")
     top = "、".join(f"{k}×{v}" for k, v in review_left.most_common(10)) or "なし"
     print(f"参考 行 {len(proof)}（消した行 {emptied}）、残っている review の候補: {top}")
-    print("結果: " + ("NG（直してから compose_telops.py へ）" if ng else "OK（compose_telops.py へ進めます）"))
+    if listen:
+        print(f"参考 聞き直す所 {len(listen)} 行（うち書き換え {sum(c for c, *_ in listen)}）→ {a.dir / 'listen.md'}")
+    where = "edits.tsv に、その id の行を書いて" if edits_p.exists() else "proofread.tsv で"
+    print("結果: " + (f"NG（{where}直してから、もう一度）" if ng else "OK（compose_telops.py へ進めます）"))
     return 1 if ng else 0
 
 

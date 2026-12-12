@@ -15,8 +15,10 @@
   1. 行ごとに、その区間と前後の区間の文字を difflib で照合して、校正後の1文字ずつに時刻を付ける
      （語を隣の行へ移しても時刻がずれない。照合できない文字は前後から補う）
   2. 「｜」で分けた部分（話者が変わるところ）ごとに、空白で句に分け、長い句は score_break で割る
-     （禁則の位置＝layout.json の kinsoku では割らない）
-  3. 行をテロップにまとめ、29.97fps のフレームにそろえ、隙間を埋め、最短表示時間を守る
+     （禁則の位置＝layout.json の kinsoku では割らない）。空白は「行を分けてよい所」で、
+     合わせて join_phrase_chars 以下の短い句どうしは 1 行にまとめる
+  3. 行を順に 2 行ずつ組んでテロップにする（group の条件。書き起こしの行をまたぐのは短い行だけ）。
+     29.97fps のフレームにそろえ、隙間を埋め、最短表示時間を守る
 """
 from __future__ import annotations
 
@@ -240,36 +242,48 @@ def fill_gaps(times: list[list], parts: list[tuple[str, str]], seg: dict | None)
 
 
 def build_lines(text: str, cfg: dict) -> list[tuple[int, int, int]]:
-    """部分の本文を行に分ける。戻り値は (開始位置, 終了位置, 句の番号)。"""
-    lines, pos = [], 0
+    """部分の本文を行に分ける。戻り値は (開始位置, 終了位置, 句の番号)。行の本文は空白を除いて使う。
+
+    空白は「行を分けてよい所」。空白をまたいでも、合わせて join_phrase_chars 以下なら 1 行にまとめる
+    （校正で短い句に空白を入れすぎても、細切れのテロップにならない。完成版は 1 行の中央値が 11 字）。
+    """
+    lines: list[tuple[int, int, int]] = []
+    pos = 0
     for pn, phrase in enumerate(text.split(" ")):
         if phrase:
             for piece in split_phrase(phrase, cfg):
-                lines.append((pos, pos + len(piece), pn))
-                pos += len(piece)
+                end = pos + len(piece)
+                if lines and lines[-1][2] != pn and width(text[lines[-1][0]:end].replace(" ", "")) <= cfg["join_phrase_chars"]:
+                    lines[-1] = (lines[-1][0], end, pn)
+                else:
+                    lines.append((pos, end, pn))
+                pos = end
         pos += 1  # 空白の分
     return lines
 
 
-def group(lines: list[tuple[int, int, int]], text: str, ct: list[tuple[float, float]], cfg: dict) -> list[list]:
-    """行をテロップ（1〜2 行）にまとめる。"""
-    span = lambda a, b: (ct[a][0], ct[b - 1][1])  # noqa: E731
+def group(items: list[dict], cfg: dict) -> list[list[dict]]:
+    """行を前から順に、次の行と組めるなら 2 行のテロップにする。
+
+    items は動画の頭からの全部の行（話者 sp・部分 part・句の番号 pn・幅 w・開始 s・終了 e）。組む条件:
+      - 同じ話者で、2 行を合わせた表示が duration_split_sec 以下
+      - 同じ部分（書き起こしの 1 行の同じ話者）なら、長い句を割った 2 行か、合計 two_line_chars_max 以下
+      - 部分をまたぐなら、前の行が pair_short_line_chars 未満で、合計 two_line_chars_max 以下、
+        間が gap_fill_max_sec 以下（書き起こしの行の境目は、完成版では 8 割が枚の切れ目なので、短い行だけ）
+    """
+    def pair(x: dict, y: dict) -> bool:
+        if x["sp"] != y["sp"] or y["e"] - x["s"] > cfg["duration_split_sec"]:
+            return False
+        if x["part"] == y["part"]:
+            return x["pn"] == y["pn"] or x["w"] + y["w"] <= cfg["two_line_chars_max"]
+        return (x["w"] < cfg["pair_short_line_chars"] and x["w"] + y["w"] <= cfg["two_line_chars_max"]
+                and y["s"] - x["e"] <= cfg["gap_fill_max_sec"])
+
     telops, i = [], 0
-    while i < len(lines):
-        a, b, pn = lines[i]
-        cur = [lines[i]]
-        if i + 1 < len(lines):
-            a2, b2, pn2 = lines[i + 1]
-            w1, w2 = width(text[a:b]), width(text[a2:b2])
-            t0, t1 = span(a, b)
-            same_phrase = pn == pn2
-            short = w1 < cfg["pair_short_line_chars"] or (t1 - t0) < cfg["pair_short_line_sec"]
-            fits = w1 + w2 <= cfg["two_line_chars_max"] or same_phrase
-            quick = span(a2, b2)[1] - t0 <= cfg["duration_split_sec"]
-            if (same_phrase or short) and fits and quick:
-                cur.append(lines[i + 1])
-        telops.append(cur)
-        i += len(cur)
+    while i < len(items):
+        n = 2 if i + 1 < len(items) and pair(items[i], items[i + 1]) else 1
+        telops.append(items[i:i + n])
+        i += n
     return telops
 
 
@@ -339,17 +353,21 @@ def main() -> int:
         r["parts"] = [(sp, " ".join(t.split())) for sp, t in rl.split_parts(r["text"], r["speaker"])]
     times = align_times(rows, tr["segments"])
 
-    telops = []
+    items = []
     for r, rt in zip(rows, times):
-        for (sp, text), ct in zip(r["parts"], rt):
-            lines = build_lines(text, cfg)
-            for g in group(lines, text, ct, cfg):
-                a0, b1 = g[0][0], g[-1][1]
-                info = spk.get(sp, spk["unknown"])
-                telops.append({"speaker": sp, "track": info["track"], "style": info["style"],
-                               "start": ct[a0][0], "end": ct[b1 - 1][1],
-                               "lines": [text[x:y] for x, y, _ in g], "ids": [r["id"]],
-                               "flags": ["speaker_unknown"] if sp == "unknown" else []})
+        for pi, ((sp, text), ct) in enumerate(zip(r["parts"], rt)):
+            for a0, b0, pn in build_lines(text, cfg):
+                line = text[a0:b0].replace(" ", "")
+                items.append({"sp": sp, "part": (r["id"], pi), "pn": pn, "text": line, "w": width(line),
+                              "s": ct[a0][0], "e": ct[b0 - 1][1], "id": r["id"]})
+    telops = []
+    for g in group(items, cfg):
+        sp = g[0]["sp"]
+        info = spk.get(sp, spk["unknown"])
+        telops.append({"speaker": sp, "track": info["track"], "style": info["style"],
+                       "start": g[0]["s"], "end": g[-1]["e"], "lines": [x["text"] for x in g],
+                       "ids": list(dict.fromkeys(x["id"] for x in g)),
+                       "flags": ["speaker_unknown"] if sp == "unknown" else []})
     finalize(telops, cfg)
     out = {"source": tr.get("source"), "from": tsv.name, "fps": cfg["fps"], "telops": telops}
     (a.dir / "telops.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")

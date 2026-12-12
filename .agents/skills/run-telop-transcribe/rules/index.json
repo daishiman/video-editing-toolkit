@@ -28,6 +28,12 @@
       "why": "数値ルール（文字数・表示時間）の根拠。表記ルールでは、人が守っていない項目を review にする判断材料にする"
     },
     {
+      "rank": 3,
+      "source": "learned",
+      "name": "学んだ直し（過去の回で校正や人が直した差分。scripts/learn.py がナレッジ knowledge/ に溜め、knowledge/rules/learned.csv に書く。ここは見出しだけ）",
+      "why": "このチャンネルで実際に直された表記・誤字。別の動画 2 本以上で直された置き換えだけを auto にし、ほかは review。既定のルールと食い違うときは、その回の override/ か learn.py set で決める"
+    },
+    {
       "rank": 4,
       "source": "bench09",
       "name": "09 の音声を whisper で起こした結果と完成テロップの差",
@@ -66,9 +72,10 @@
     "fillers.csv",
     "grammar.json",
     "format.json",
+    "learned.csv",
     "protect.csv"
   ],
-  "apply_order_note": "誤変換を先に直してから表記・口語・フィラーを当てる。句読点はフィラーの判定の手がかりに使うので format.json を最後にする。protect.csv は数えるだけ",
+  "apply_order_note": "誤変換を先に直してから表記・口語・フィラーを当てる。句読点はフィラーの判定の手がかりに使うので format.json を最後にする。protect.csv は数えるだけ。learned.csv（学んだ直し）は、既定のルールを当てた後の本文から学んだ形なので format.json の後に当てる",
   "files": [
     {
       "file": "misconversion.csv",
@@ -101,6 +108,11 @@
       "desc": "句読点・記号・スペース・数字"
     },
     {
+      "file": "learned.csv",
+      "stage": "step3",
+      "desc": "学んだ直し。ここは見出しだけで、中身はナレッジの rules/learned.csv を重ねる（references/knowledge.md）"
+    },
+    {
       "file": "protect.csv",
       "stage": "step4",
       "desc": "残す語尾・口癖・定型句"
@@ -127,7 +139,7 @@
     }
   ],
   "rule_columns": {
-    "id": "分類の頭文字＋連番（M=誤変換 N=表記 C=口語 F=フィラー G=文法 FM=書式 P=保護）。全ファイルで重複させない",
+    "id": "分類の頭文字＋連番（M=誤変換 N=表記 C=口語 F=フィラー G=文法 FM=書式 P=保護 L=学んだ直し）。全ファイルで重複させない",
     "from": "見つける文字列。match が regex なら Python の正規表現",
     "to": "置き換え後。空なら削除。正規表現の後方参照は \\1。review では置き換え案",
     "match": "literal（そのまま） / regex（正規表現） / func（scripts/rules_lib.py の関数。func 列に名前）",

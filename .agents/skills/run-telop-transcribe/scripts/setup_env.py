@@ -9,7 +9,8 @@
   python3 setup_env.py --check --json          # 結果を JSON で出す
 
 導入するもの:
-  1. numpy（話者分けに使う。pip で入れる。OS が pip を拒むときは専用の venv に入れる）
+  1. numpy（話者分けに使う）と pykakasi（学んだ直しを、読みが同じ・近い書き方にも当てる。無くても動く）。
+     pip で入れる。OS が pip を拒むときは専用の venv に入れる
   2. ffmpeg と whisper-cli（macOS は Homebrew。Homebrew 自体は自動では入れない）
   3. whisper のモデル（config/engines.json の台帳。既定は large-v3-turbo）
   4. 無音区間を見分ける VAD モデル（silero）
@@ -112,6 +113,7 @@ def check(model: str, with_speakers: bool = False) -> dict:
     vpath = mdir / CONFIG["vad_model"]["file"]
     pyver = platform.python_version()
     np_py = python_with("numpy")
+    kk_py = python_with("pykakasi")
     items = {
         "os": {"ok": True, "value": f"{platform.system()} {platform.machine()}"},
         "python": {"ok": version_ok(pyver, PY["min_version"]), "value": sys.executable, "version": pyver,
@@ -119,12 +121,18 @@ def check(model: str, with_speakers: bool = False) -> dict:
         # 話者分けを使わないなら無くてもよい（required=False のときは全体の合否に入れない）
         "numpy": {"ok": bool(np_py), "value": np_py, "required": with_speakers,
                   "note": PY["packages"]["numpy"]["used_by"]},
+        # 無くても動く（学んだ直しのうち、読みで照らすルールだけが効かない）
+        "pykakasi": {"ok": bool(kk_py), "value": kk_py, "required": False,
+                     "note": PY["packages"]["pykakasi"]["used_by"]},
         "ffmpeg": {"ok": bool(shutil.which("ffmpeg")), "value": shutil.which("ffmpeg")},
         "ffprobe": {"ok": bool(shutil.which("ffprobe")), "value": shutil.which("ffprobe")},
         "whisper-cli": {"ok": bool(cli) and version_ok(ver, eng["min_version"]), "value": cli, "version": ver,
                          "min_version": eng["min_version"]},
         "model": {"ok": mpath.exists() and mpath.stat().st_size == m["bytes"], "value": str(mpath), "name": model},
         "vad_model": {"ok": vpath.exists() and vpath.stat().st_size == CONFIG["vad_model"]["bytes"], "value": str(vpath)},
+        # 無くても文字起こしはできる（時刻を音量からの推定で戻すので、語の途中で切れることがある）。whisper-cpp に同梱
+        "vad-tool": {"ok": bool(shutil.which(eng["vad_tool"])), "value": shutil.which(eng["vad_tool"]), "required": False,
+                     "note": "時刻を正しく戻すのに使う。無ければ whisper-cpp を入れ直す"},
     }
     return {"ok": all(v["ok"] or not v.get("required", True) for v in items.values()), "items": items}
 
@@ -137,17 +145,19 @@ def pip_run(python: str, *args: str) -> subprocess.CompletedProcess:
     return r
 
 
-def install_numpy() -> None:
-    """numpy を入れる。conda/venv はそのまま、それ以外は --user。PEP 668 で拒まれたら専用 venv に入れる。"""
-    if python_with("numpy"):
+def install_package(name: str) -> None:
+    """config/engines.json の python.packages にある name を入れる。conda/venv はそのまま、それ以外は --user。
+    PEP 668 で拒まれたら専用 venv に入れる。"""
+    pkg = PY["packages"][name]
+    if python_with(pkg["import"]):
         return
     py = sys.executable
     if subprocess.run([py, "-m", "pip", "--version"], capture_output=True).returncode != 0:
         print("pip が無いので ensurepip で入れます。", flush=True)
         subprocess.run([py, "-m", "ensurepip", "--upgrade", "--user"])
     isolated = sys.prefix != sys.base_prefix or (Path(sys.prefix) / "conda-meta").exists()
-    r = pip_run(py, "install", *([] if isolated else ["--user"]), PY["packages"]["numpy"]["pip"])
-    if r.returncode == 0 and has_module(py, "numpy"):
+    r = pip_run(py, "install", *([] if isolated else ["--user"]), pkg["pip"])
+    if r.returncode == 0 and has_module(py, pkg["import"]):
         return
     # Homebrew の Python や Debian の Python は、OS の Python を守るため pip を拒む（PEP 668）。
     # --break-system-packages は使わず、スキル専用の venv を作ってそこに入れる。
@@ -157,13 +167,13 @@ def install_numpy() -> None:
         mk = subprocess.run([py, "-m", "venv", str(vpy.parent.parent)], capture_output=True, text=True)
         if mk.returncode != 0:
             print(mk.stderr.strip()[-800:])
-            apt = PY["packages"]["numpy"]["apt"]
-            raise SystemExit("venv を作れませんでした。Debian/Ubuntu なら `sudo apt-get install -y python3-venv` か "
-                             f"`sudo apt-get install -y {apt}` を実行してから、もう一度 --install を実行してください。")
-    r = pip_run(str(vpy), "install", PY["packages"]["numpy"]["pip"])
-    if r.returncode != 0 or not has_module(vpy, "numpy"):
-        raise SystemExit("numpy を入れられませんでした。上の表示を見て、ネットワークと空き容量を確かめてください。")
-    print(f"numpy は {vpy} に入りました。label_speakers.py は numpy が無いとき自動でこちらを使います。")
+            apt = f" か `sudo apt-get install -y {pkg['apt']}`" if pkg.get("apt") else ""
+            raise SystemExit(f"venv を作れませんでした。Debian/Ubuntu なら `sudo apt-get install -y python3-venv`{apt} "
+                             "を実行してから、もう一度 --install を実行してください。")
+    r = pip_run(str(vpy), "install", pkg["pip"])
+    if r.returncode != 0 or not has_module(vpy, pkg["import"]):
+        raise SystemExit(f"{name} を入れられませんでした。上の表示を見て、ネットワークと空き容量を確かめてください。")
+    print(f"{name} は {vpy} に入りました。{pkg['used_by']} は、{name} が無いとき自動でこちらを使います。")
 
 
 def download(url: str, dest: Path, expected: int) -> None:
@@ -288,7 +298,8 @@ def install(model: str) -> None:
     if not state["python"]["ok"]:
         raise SystemExit(f"Python {state['python']['version']} は古すぎます（{PY['min_version']} 以上が必要）。"
                          "scripts/bootstrap.sh（Windows は bootstrap.ps1）で新しい Python を入れてください。")
-    install_numpy()  # 話者分けを使わない回でも入れておく（小さく、後から足すより手間が少ない）
+    for name in PY["packages"]:  # 話者分けや学んだ直しを使わない回でも入れておく（小さく、後から足すより手間が少ない）
+        install_package(name)
     need_ff = not (state["ffmpeg"]["ok"] and state["ffprobe"]["ok"])
     need_wc = not state["whisper-cli"]["ok"]
     if need_ff or need_wc:
@@ -307,7 +318,7 @@ def report(res: dict) -> None:
     for name, it in res["items"].items():
         mark = "OK " if it["ok"] else "NG " if it.get("required", True) else "-- "
         extra = f" (版 {it.get('version')}、必要 {it['min_version']} 以上)" if "min_version" in it else ""
-        if name == "numpy" and not it["ok"]:
+        if name in PY["packages"] and not it["ok"]:
             extra = f"（{it['note']}に必要）" if it["required"] else f"（{it['note']}。無くても文字起こしはできる）"
         print(f"[{mark}] {name:12} {it.get('value') or '見つからない'}{extra}")
     print("→ 準備できています" if res["ok"] else

@@ -1,0 +1,149 @@
+id,from,to,match,mode,scope,note,source
+L0035,売買,媒介,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L0035n,ばいかい,媒介,yomi-near,review,any,読みが 媒介（ばいかい）と同じか近い語。過去に 媒介 と直した（L0035）。話の筋に合えば 媒介 に,learned
+L0064,復ピ,復ビ,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L0064n,ふくび,復ビ,yomi-near,review,any,読みが 復ビ（ふくび）と同じか近い語。過去に 復ビ と直した（L0064）。話の筋に合えば 復ビ に,learned
+L0076,もあり,もアリ,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L0172,有料,優良,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L0172n,ゆうりょう,優良,yomi-near,review,any,読みが 優良（ゆうりょう）と同じか近い語。過去に 優良 と直した（L0172）。話の筋に合えば 優良 に,learned
+L0180,ッグ,ック,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L0182,陶器,登記,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L0182n,とうき,登記,yomi-near,review,any,読みが 登記（とうき）と同じか近い語。過去に 登記 と直した（L0182）。話の筋に合えば 登記 に,learned
+L0202,新宅,信託,literal,review,any,過去の回の直し（直した 7/8 回・3 本・human+llm）。文脈に合わなければそのまま,learned
+L0202n,しんたく,信託,yomi-near,review,any,読みが 信託（しんたく）と同じか近い語。過去に 信託 と直した（L0202）。話の筋に合えば 信託 に,learned
+L0235,ゆうてんじ,祐天寺,literal,review,any,過去の回の直し（直した 2/2 回・1 本・human）。文脈に合わなければそのまま,learned
+L0235n,ゆうてんじ,祐天寺,yomi-near,review,any,読みが 祐天寺（ゆうてんじ）と同じか近い語。過去に 祐天寺 と直した（L0235）。話の筋に合えば 祐天寺 に,learned
+L0287,おばさま,叔母様,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L0287n,おばさま,叔母様,yomi-near,review,any,読みが 叔母様（おばさま）と同じか近い語。過去に 叔母様 と直した（L0287）。話の筋に合えば 叔母様 に,learned
+L0321,既存,毀損,literal,auto,any,過去の回の直し（直した 4/4 回・2 本・human+llm）。文脈に合わなければそのまま,learned
+L0321n,きそん,毀損,yomi-near,review,any,読みが 毀損（きそん）と同じか近い語。過去に 毀損 と直した（L0321）。話の筋に合えば 毀損 に,learned
+L0346,利格,利確,literal,review,any,過去の回の直し（直した 3/3 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0346n,りかく,利確,yomi-near,review,any,読みが 利確（りかく）と同じか近い語。過去に 利確 と直した（L0346）。話の筋に合えば 利確 に,learned
+L0360,仙台,先代,literal,review,any,過去の回の直し（直した 1/1 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0360n,せんだい,先代,yomi-near,review,any,読みが 先代（せんだい）と同じか近い語。過去に 先代 と直した（L0360）。話の筋に合えば 先代 に,learned
+L0383,自我,時価,literal,review,any,過去の回の直し（直した 1/1 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0393,判内,判例,literal,review,any,過去の回の直し（直した 1/1 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0393n,はんれい,判例,yomi-near,review,any,読みが 判例（はんれい）と同じか近い語。過去に 判例 と直した（L0393）。話の筋に合えば 判例 に,learned
+L0434,後続,相続,literal,review,any,過去の回の直し（直した 2/2 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0434n,そうぞく,相続,yomi-near,review,any,読みが 相続（そうぞく）と同じか近い語。過去に 相続 と直した（L0434）。話の筋に合えば 相続 に,learned
+L0442,純さん,純資産,literal,review,any,過去の回の直し（直した 1/1 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0442n,じゅんしさん,純資産,yomi-near,review,any,読みが 純資産（じゅんしさん）と同じか近い語。過去に 純資産 と直した（L0442）。話の筋に合えば 純資産 に,learned
+L0443,融さん,融資産,literal,review,any,過去の回の直し（直した 1/1 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0443n,ゆうしさん,融資産,yomi-near,review,any,読みが 融資産（ゆうしさん）と同じか近い語。過去に 融資産 と直した（L0443）。話の筋に合えば 融資産 に,learned
+L0444,郵送,富裕層,literal,review,any,過去の回の直し（直した 1/1 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0444i1,冨裕層,富裕層,literal,review,any,富裕層 の異体字。富裕層 にそろえる（L0444）,learned
+L0444n,ふゆうそう,富裕層,yomi-near,review,any,読みが 富裕層（ふゆうそう）と同じか近い語。過去に 富裕層 と直した（L0444）。話の筋に合えば 富裕層 に,learned
+L0454,監禁を,換金,literal,review,any,過去の回の直し（直した 1/1 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0454n,かんきん,換金,yomi-near,review,any,読みが 換金（かんきん）と同じか近い語。過去に 換金 と直した（L0454）。話の筋に合えば 換金 に,learned
+L0478,資で公開,資で後悔,literal,review,any,過去の回の直し（直した 1/1 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0478n,こうかい,後悔,yomi-near,review,any,読みが 後悔（こうかい）と同じか近い語。過去に 後悔 と直した（L0478）。話の筋に合えば 後悔 に,learned
+L0633,兄貴,アニキ,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L0633n,あにき,アニキ,yomi-near,review,any,読みが アニキ（あにき）と同じか近い語。過去に アニキ と直した（L0633）。話の筋に合えば アニキ に,learned
+L0767,もともと,元々,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L0767n,もともと,元々,yomi-near,review,any,読みが 元々（もともと）と同じか近い語。過去に 元々 と直した（L0767）。話の筋に合えば 元々 に,learned
+L0792,お屋,大家,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L0792n,おおや,大家,yomi-near,review,any,読みが 大家（おおや）と同じか近い語。過去に 大家 と直した（L0792）。話の筋に合えば 大家 に,learned
+L0850,確信,核心,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L0850n,かくしん,核心,yomi-near,review,any,読みが 核心（かくしん）と同じか近い語。過去に 核心 と直した（L0850）。話の筋に合えば 核心 に,learned
+L0873,本系,恩恵,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L0873i1,恩惠,恩恵,literal,review,any,恩恵 の異体字。恩恵 にそろえる（L0873）,learned
+L0873n,おんけい,恩恵,yomi-near,review,any,読みが 恩恵（おんけい）と同じか近い語。過去に 恩恵 と直した（L0873）。話の筋に合えば 恩恵 に,learned
+L0954,新宅に,信託に,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L0954n,しんたく,信託,yomi-near,review,any,読みが 信託（しんたく）と同じか近い語。過去に 信託 と直した（L0954）。話の筋に合えば 信託 に,learned
+L0995,落用,落要因,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L0995n,らくよういん,落要因,yomi-near,review,any,読みが 落要因（らくよういん）と同じか近い語。過去に 落要因 と直した（L0995）。話の筋に合えば 落要因 に,learned
+L1056,ねリッチ,ね立地,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L1056n,りっち,立地,yomi-near,review,any,読みが 立地（りっち）と同じか近い語。過去に 立地 と直した（L1056）。話の筋に合えば 立地 に,learned
+L1062,ちリッチ,ち立地,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L1062n,りっち,立地,yomi-near,review,any,読みが 立地（りっち）と同じか近い語。過去に 立地 と直した（L1062）。話の筋に合えば 立地 に,learned
+L1139,家庭,仮定,literal,review,any,過去の回の直し（直した 2/2 回・1 本・human）。文脈に合わなければそのまま,learned
+L1139n,かてい,仮定,yomi-near,review,any,読みが 仮定（かてい）と同じか近い語。過去に 仮定 と直した（L1139）。話の筋に合えば 仮定 に,learned
+L1141,これ家庭,仮定,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L1141n,かてい,仮定,yomi-near,review,any,読みが 仮定（かてい）と同じか近い語。過去に 仮定 と直した（L1141）。話の筋に合えば 仮定 に,learned
+L1146,だいたい,大体,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L1146n,だいたい,大体,yomi-near,review,any,読みが 大体（だいたい）と同じか近い語。過去に 大体 と直した（L1146）。話の筋に合えば 大体 に,learned
+L1160,済資産,済試算,literal,review,any,過去の回の直し（直した 1/1 回・1 本・human）。文脈に合わなければそのまま,learned
+L1160n,すみしさん,済試算,yomi-near,review,any,読みが 済試算（すみしさん）と同じか近い語。過去に 済試算 と直した（L1160）。話の筋に合えば 済試算 に,learned
+L0147,かってい,かとい,literal,review,any,過去の回の直し（直した 11/18 回・3 本・human+llm）。文脈に合わなければそのまま,learned
+L0154,に丸,に◯,literal,review,any,過去の回の直し（直した 2/2 回・1 本・human）。文脈に合わなければそのまま,learned
+L0169,産買,産を買,literal,review,any,過去の回の直し（直した 2/2 回・1 本・human）。文脈に合わなければそのまま,learned
+L0228,億以,億円以,literal,review,any,過去の回の直し（直した 3/3 回・2 本・human+llm）。文脈に合わなければそのまま,learned
+L0254,高台,広大,literal,review,any,過去の回の直し（直した 3/3 回・1 本・human）。文脈に合わなければそのまま,learned
+L0296,ジでゴ,ジで◯,literal,auto,any,過去の回の直し（直した 3/3 回・2 本・human+llm）。文脈に合わなければそのまま,learned
+L0296y,じでご,ジで◯,yomi,review,any,「ジでゴ」と読みが同じ言い回し。過去に「ジで◯」と直した（L0296）。文脈に合えば同じように直す,learned
+L0041,金持,金を持,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human+llm）。文脈に合わなければそのまま,learned
+L0157,めべ,目減,literal,review,any,過去の回の直し（直した 12/12 回・3 本・human+llm）。文脈に合わなければそのまま,learned
+L0271,億の,億円の,literal,review,any,過去の回の直し（直した 4/4 回・3 本・human+llm）。文脈に合わなければそのまま,learned
+L0278,億ぐ,億円ぐ,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human+llm）。文脈に合わなければそのまま,learned
+L0281,9千,"9,000",literal,auto,any,過去の回の直し（直した 5/5 回・2 本・human+llm）。文脈に合わなければそのまま,learned
+L0325,あわ,慌,literal,review,any,過去の回の直し（直した 2/2 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0330,るってい,るとい,literal,review,any,過去の回の直し（直した 12/17 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0334,ぬってい,ぬとい,literal,review,any,過去の回の直し（直した 3/3 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0342,り手,りて,literal,review,any,過去の回の直し（直した 3/4 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0362,うってこ,うというこ,literal,review,any,過去の回の直し（直した 2/2 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0384,うってい,うとい,literal,review,any,過去の回の直し（直した 2/3 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0389,ぐって,ぐという,literal,review,any,過去の回の直し（直した 2/2 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0395,万が,万円が,literal,review,any,過去の回の直し（直した 2/2 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0396,0ゼロ,0対0,literal,review,any,過去の回の直し（直した 2/2 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0397,で買った,で勝った,literal,review,any,過去の回の直し（直した 2/2 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0419,いってこ,いというこ,literal,review,any,過去の回の直し（直した 2/3 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0426,くってい,くとい,literal,review,any,過去の回の直し（直した 2/2 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0435,てま,ていま,literal,review,any,過去の回の直し（直した 2/3 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0438,億10,億円10,literal,review,any,過去の回の直し（直した 3/3 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0449,億あ,億円あ,literal,review,any,過去の回の直し（直した 2/2 回・1 本・llm）。文脈に合わなければそのまま,learned
+L0004,さ売,売,literal,review,any,過去の回の直し（直した 3/3 回・2 本・human）。文脈に合わなければそのまま,learned
+L0229,円く,円ぐ,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human）。文脈に合わなければそのまま,learned
+L0232,さ資,資,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human）。文脈に合わなければそのまま,learned
+L0311,かん,から,literal,review,any,過去の回の直し（直した 5/5 回・3 本・human）。文脈に合わなければそのまま,learned
+L0513,金払,金を払,literal,review,any,過去の回の直し（直した 3/3 回・1 本・human）。文脈に合わなければそのまま,learned
+L0515,金って,金は,literal,review,any,過去の回の直し（直した 2/4 回・1 本・human）。文脈に合わなければそのまま,learned
+L0548,円持,円を持,literal,review,any,過去の回の直し（直した 2/3 回・1 本・human）。文脈に合わなければそのまま,learned
+L0575,際手,際に手,literal,review,any,過去の回の直し（直した 2/2 回・1 本・human）。文脈に合わなければそのまま,learned
+L0579,業や,業をや,literal,review,any,過去の回の直し（直した 2/2 回・1 本・human）。文脈に合わなければそのまま,learned
+L0581,ぐという,ぐって,literal,review,any,過去の回の直し（直した 2/2 回・1 本・human）。文脈に合わなければそのまま,learned
+L0614,てんの,ているの,literal,review,any,過去の回の直し（直した 2/2 回・1 本・human）。文脈に合わなければそのまま,learned
+L0695,付け,付を,literal,review,any,過去の回の直し（直した 2/3 回・1 本・human）。文脈に合わなければそのまま,learned
+L0719,要な,要はな,literal,review,any,過去の回の直し（直した 3/4 回・2 本・human）。文脈に合わなければそのまま,learned
+L0736,億1,億円・1,literal,review,any,過去の回の直し（直した 2/2 回・1 本・human）。文脈に合わなければそのまま,learned
+L0775,て来,てく,literal,review,any,過去の回の直し（直した 2/3 回・1 本・human）。文脈に合わなければそのまま,learned
+L0038,いるっていう,いる,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human）。文脈に合わなければそのまま,learned
+L0129,ねってこ,ねというこ,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human）。文脈に合わなければそのまま,learned
+L0141,っての,,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human）。文脈に合わなければそのまま,learned
+L0261,ンって,ンと,literal,review,any,過去の回の直し（直した 2/4 回・2 本・human）。文脈に合わなければそのまま,learned
+L0279,てっ,ていっ,literal,review,any,過去の回の直し（直した 2/3 回・2 本・human）。文脈に合わなければそのまま,learned
+L0292,本寄,本毀,literal,auto,any,過去の回の直し（直した 3/3 回・2 本・human）。文脈に合わなければそのまま,learned
+L0292y,ほんより,本毀,yomi,review,any,「本寄」と読みが同じ言い回し。過去に「本毀」と直した（L0292）。文脈に合えば同じように直す,learned
+L0345,ずですね,ず,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human+llm）。文脈に合わなければそのまま,learned
+L0350,りっていうの,り,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human+llm）。文脈に合わなければそのまま,learned
+L0352,金っていうの,金,literal,review,any,過去の回の直し（直した 3/3 回・2 本・human+llm）。文脈に合わなければそのまま,learned
+L0359,人っていうの,人,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human+llm）。文脈に合わなければそのまま,learned
+L0367,り入,入,literal,review,any,過去の回の直し（直した 22/24 回・2 本・human+llm）。文脈に合わなければそのまま,learned
+L0370,あん,,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human+llm）。文脈に合わなければそのまま,learned
+L0379,の借り入,の借入,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human+llm）。文脈に合わなければそのまま,learned
+L0425,のっていうの,の,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human+llm）。文脈に合わなければそのまま,learned
+L0427,入れが,入が,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human+llm）。文脈に合わなければそのまま,learned
+L0445,身のね,身の,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human+llm）。文脈に合わなければそのまま,learned
+L0462,却をし,却し,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human+llm）。文脈に合わなければそのまま,learned
+L0481,はいよ,,literal,review,any,過去の回の直し（直した 3/3 回・2 本・human）。文脈に合わなければそのまま,learned
+L0518,たらね,たら,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human）。文脈に合わなければそのまま,learned
+L0531,本って,本は,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human）。文脈に合わなければそのまま,learned
+L0544,ろう,よ,literal,review,any,過去の回の直し（直した 2/4 回・2 本・human）。文脈に合わなければそのまま,learned
+L0545,もって,,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human）。文脈に合わなければそのまま,learned
+L0550,をし,し,literal,review,any,過去の回の直し（直した 11/11 回・2 本・human）。文脈に合わなければそのまま,learned
+L0567,ねと,と,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human）。文脈に合わなければそのまま,learned
+L0611,売るとき,売る時,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human）。文脈に合わなければそのまま,learned
+L0664,かって話,かという話,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human）。文脈に合わなければそのまま,learned
+L0679,いわゆる,,literal,review,any,過去の回の直し（直した 5/5 回・2 本・human）。文脈に合わなければそのまま,learned
+L0704,ル見,ルを見,literal,review,any,過去の回の直し（直した 2/2 回・2 本・human）。文脈に合わなければそのまま,learned
+L0731,しさ,し,literal,review,any,過去の回の直し（直した 3/3 回・2 本・human）。文脈に合わなければそのまま,learned
+L0800,高とか,高や,literal,review,any,過去の回の直し（直した 3/3 回・1 本・human）。文脈に合わなければそのまま,learned
+L0828,価とか,価や,literal,review,any,過去の回の直し（直した 2/2 回・1 本・human）。文脈に合わなければそのまま,learned
+L0834,%って,%と,literal,review,any,過去の回の直し（直した 3/3 回・1 本・human）。文脈に合わなければそのまま,learned
+L0901,とか利,や利,literal,review,any,過去の回の直し（直した 2/2 回・1 本・human）。文脈に合わなければそのまま,learned
+L0945,定化,定か,literal,review,any,過去の回の直し（直した 3/3 回・1 本・human）。文脈に合わなければそのまま,learned
+L1006,いって言,いと言,literal,review,any,過去の回の直し（直した 4/4 回・1 本・human）。文脈に合わなければそのまま,learned
+L1017,いですか,いんですか,literal,review,any,過去の回の直し（直した 2/3 回・1 本・human）。文脈に合わなければそのまま,learned
+L1027,にあげ,に上げ,literal,review,any,過去の回の直し（直した 2/2 回・1 本・human）。文脈に合わなければそのまま,learned
+L1185,に行,にい,literal,review,any,過去の回の直し（直した 2/2 回・1 本・human）。文脈に合わなければそのまま,learned
+L1193,事行,事にい,literal,review,any,過去の回の直し（直した 3/3 回・1 本・human）。文脈に合わなければそのまま,learned
+L1199,こか,ころか,literal,review,any,過去の回の直し（直した 2/2 回・1 本・human）。文脈に合わなければそのまま,learned

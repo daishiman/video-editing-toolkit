@@ -3,7 +3,7 @@ run-telop-transcribe の土台を整える（Windows）。
 
 足りないものだけを、次の順に入れる。
   1. Python 3.9 以上（winget で入れる。winget は Windows 10/11 の「アプリ インストーラー」に入っている）
-  2. setup_env.py --install に渡す: numpy → ffmpeg（winget）と whisper-cli（公式リリース）→ whisper のモデル（約 1.6GB）
+  2. setup_env.py --install に渡す: numpy・pykakasi → ffmpeg（winget）と whisper-cli（公式リリース）→ whisper のモデル（約 1.6GB）
 
 使い方（ワークツリーの最上位で、PowerShell から）:
   powershell -ExecutionPolicy Bypass -File .agents\skills\run-telop-transcribe\scripts\bootstrap.ps1

@@ -1,0 +1,6 @@
+{
+  "$comment": "ゲスト回の例。DIR/override/ に写して名前を直す。rules/speakers.json に重なり、ここに書いたキーだけが変わる。",
+  "speakers": {
+    "guest": {"name": "ゲスト（名前を書く）", "role": "ゲスト", "style": "A02_guest_dialogue", "track": 4, "srt_suffix": "guest"}
+  }
+}

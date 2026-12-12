@@ -4,7 +4,7 @@
 # 足りないものだけを、次の順に入れる。
 #   1. Homebrew（macOS で、Python・ffmpeg・whisper-cli のどれかが無いとき。公式インストーラーを使う）
 #   2. Python 3.9 以上（macOS は Homebrew、Linux は apt-get か dnf）
-#   3. setup_env.py --install に渡す: numpy → ffmpeg と whisper-cli → whisper のモデル（約 1.6GB）
+#   3. setup_env.py --install に渡す: numpy・pykakasi → ffmpeg と whisper-cli → whisper のモデル（約 1.6GB）
 #
 # 使い方（ワークツリーの最上位で、ターミナルから）:
 #   sh .agents/skills/run-telop-transcribe/scripts/bootstrap.sh            # 足りないものを入れる
@@ -146,5 +146,5 @@ if [ "$PY" != "$(command -v python3 2>/dev/null || true)" ]; then
   say "注意: この環境の python3 はそのままでは使えません。手順書の python3 は $PY に読み替えてください。"
 fi
 
-# 3. 残り（numpy・ffmpeg・whisper-cli・モデル）は setup_env.py が入れる
+# 3. 残り（numpy・pykakasi・ffmpeg・whisper-cli・モデル）は setup_env.py が入れる
 exec "$PY" "$HERE/setup_env.py" "$MODE" "$@"

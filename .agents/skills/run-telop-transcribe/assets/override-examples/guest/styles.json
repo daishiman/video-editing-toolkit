@@ -1,0 +1,6 @@
+{
+  "$comment": "ゲスト回の例。XML ではゲストを V4 に置き、薄い水色で見分ける。Premiere のマスタースタイル名はテンプレートに合わせて直す。",
+  "kinds": {
+    "dialogue_guest": {"style": "A02_guest_dialogue", "speaker": "guest", "track": 4, "xml_color": [255, 200, 230, 255], "seen_09": "09〜11 には無い（例）"}
+  }
+}
