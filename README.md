@@ -2,4 +2,4 @@
 
 動画編集の準備、字幕・テロップの作成、納品前の確認を案件ごとに進めるためのプロジェクトです。原本と納品物は手元に保存し、GitHubでは共通の手順とひな形を管理します。
 
-手元で作業する場合は、案件の素材を `private/`、作業コピーと記録を `work/`、納品物を `deliverables/` に保存します。
+案件を受け取ったら、[動画編集ルーティン](docs/video-editing-routine.md)を開き、[案件チェックリスト](docs/case-checklist.md)を `work/<案件ID>/checklist.md` にコピーして使います。
