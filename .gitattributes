@@ -1,0 +1,2 @@
+# Windows の PowerShell 用スクリプトは CRLF のまま取り出す
+*.ps1 text eol=crlf

@@ -1,0 +1,29 @@
+term,kind,prompt,wrong_examples,note,source
+不動産アニキ,name,yes,不動産兄貴,チャンネル名。表記は notation.csv でも統一する,prompt+telop09
+小林大祐,name,yes,小林大輔,出演者。完成テロップは空白なし,prompt+telop09
+非常識な投資学,name,no,,チャンネル名,req_pdf
+登記,term,yes,当期|同期,相続登記・変更登記など,bench09
+相続登記,term,yes,,,telop09
+媒介契約,term,yes,売買契約,不動産会社に売却を頼む契約,bench09
+リースバック,term,yes,リスバック,自宅を売って借りて住み続ける仕組み,bench09
+査定額,term,yes,,,telop09
+元本毀損,term,yes,元本起損,,bench09
+収益物件,term,yes,,,telop09
+家族信託,term,yes,,,telop09
+信託銀行,term,yes,,,telop09
+遵法性,term,yes,順法性,,telop09
+需給,term,yes,受給,misconversion.csv と同じ,prompt
+日経平均,term,no,必携平均,,prompt
+先進国,term,no,全進国,,prompt
+財政出動,term,no,財性出続,,prompt
+賃貸収入,term,no,賃収,,prompt
+積立,term,no,つみたて,,prompt
+過熱,term,no,加熱,,prompt
+リスク許容度,term,yes,リスク強度,,prompt+req_pdf
+再分配,term,no,細分配,,prompt
+足るを知る,term,no,樽を知る,,prompt
+大流,term,no,対流,,prompt+req_pdf
+固定資産税,term,yes,,,skill
+譲渡所得,term,no,,,skill
+利回り,term,no,,,skill
+路線価,term,no,,,skill

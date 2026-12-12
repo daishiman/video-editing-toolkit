@@ -1,0 +1,43 @@
+{
+  "$comment": "文法のルール。rules は CSV と同じ列を持ち、apply_rules.py が CSV と一緒に読む。llm_guidance はスクリプトでは直せないもので、校正の段で LLM が守る。",
+  "te_prefix": "[っいしちきぎじにびみりえけげせぜてねべめれ見出来寝着似居]",
+  "te_prefix_note": "「てる/てない/てた」の直前に来てよい文字。建てる・捨てる・育てる・当てる・持てる（可能形）のように語幹が「て」で終わる動詞は、直前が漢字か あ/た/す/だ になるので外れる",
+  "rules": [
+    {"id": "G01", "from": "(?<=[っいしちきぎじにびみりえけげせぜてねべめれ見出来寝着似居])てる", "to": "ている", "match": "regex", "mode": "auto", "scope": "any", "note": "い抜き（持ってる→持っている / してる→している）", "source": "prompt"},
+    {"id": "G02", "from": "(?<=[っいしちきぎじにびみりえけげせぜてねべめれ見出来寝着似居])てな(?=い|く|かっ)", "to": "ていな", "match": "regex", "mode": "auto", "scope": "any", "note": "い抜き（してない→していない）", "source": "prompt"},
+    {"id": "G03", "from": "(?<=[っいしちきぎじにびみりえけげせぜてねべめれ見出来寝着似居])てた", "to": "ていた", "match": "regex", "mode": "auto", "scope": "any", "note": "い抜き（書かれてた→書かれていた）", "source": "prompt"},
+    {"id": "G04", "from": "(?<=[いん])でる", "to": "でいる", "match": "regex", "mode": "auto", "scope": "any", "note": "い抜き（稼いでる→稼いでいる / 住んでる→住んでいる）", "source": "prompt"},
+    {"id": "G05", "from": "(?<=[いん])でな(?=い|く|かっ)", "to": "でいな", "match": "regex", "mode": "auto", "scope": "any", "note": "い抜き（読んでない→読んでいない）", "source": "prompt"},
+    {"id": "G06", "from": "(?<=[いん])でた", "to": "でいた", "match": "regex", "mode": "auto", "scope": "any", "note": "い抜き（住んでた→住んでいた）", "source": "prompt"},
+    {"id": "G07", "from": "(見|出|来|寝|着)れ(?=る|ない|なく|なかっ|た|て|ます|ません)", "to": "\\1られ", "match": "regex", "mode": "auto", "scope": "any", "note": "ら抜き（見れる→見られる）。「見れば」は対象外", "source": "prompt"},
+    {"id": "G08", "from": "食べれ(?=る|ない|なく|なかっ|た|て|ます|ません)", "to": "食べられ", "match": "regex", "mode": "auto", "scope": "any", "note": "ら抜き", "source": "prompt"},
+    {"id": "G09", "from": "これ(?=る|て|なかっ|ます|ません)", "to": "こられ", "match": "regex", "mode": "review", "scope": "any", "note": "ら抜き（してこれてなかった→してこられていなかった）。指示語の「これ」と区別する", "source": "prompt"},
+    {"id": "G10", "from": "(?<=[べめえけせれりじげね])れ(?=る|ない|なく|なかっ|ます|ません)", "to": "られ", "match": "regex", "mode": "review", "scope": "any", "note": "ら抜きの候補（決めれる→決められる）。帰れる・いじれる など五段の可能形は正しいので残す", "source": "prompt"}
+  ],
+  "llm_guidance": {
+    "no_summary": {
+      "stage": "step2",
+      "rule": "話した内容を要約・言い換え・体言止めにしない。話した通りに起こす",
+      "source": "prompt+req_pdf",
+      "examples": ["「〜なんだけど」を「〜なんですけど」に変えない（要件 PDF）"]
+    },
+    "renyoukei": {
+      "stage": "step2",
+      "rule": "文中の動詞を書き言葉の連用形で切らず、話し言葉の「〜て」の形にする",
+      "source": "prompt",
+      "examples": [["しまい", "しまって"], ["があり", "があって"], ["使い", "使って"]]
+    },
+    "particles": {
+      "stage": "step2",
+      "rule": "演者が省いた必須の助詞（を・は・が・に）を補う。熟語のようにつながって聞こえる箇所に注意する",
+      "source": "prompt+req_pdf",
+      "examples": [["不動産買った", "不動産を買った"], ["思い出", "思い出は"], ["損したり", "損をしたり"], ["人格形成", "人格が形成"]],
+      "related_rules": ["C06（サ変の「を」は抜く）", "C07（目的語の「を」を補う候補）"]
+    },
+    "listening": {
+      "stage": "step2",
+      "rule": "transcript.json の low_confidence（確信度の低い文字）と flags の repeat（同じ文の繰り返し）は、音声を聞き直すか台本と照らして直す",
+      "source": "skill"
+    }
+  }
+}

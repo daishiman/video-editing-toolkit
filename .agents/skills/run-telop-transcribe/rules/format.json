@@ -1,0 +1,140 @@
+{
+  "$comment": "句読点・記号・スペース・数字。rules は CSV と同じ列。func は apply_rules.py の中の関数で処理する。step3 の最後に当てる（フィラーの判定に句読点を手がかりとして使うため）。",
+  "space_meaning": "半角スペースはテロップの改行の候補。09 完成テロップでは、空白で区切った部分がそのまま表示の1行になっている（2行テロップ 132 件すべて）。だから1行に収まる短いテロップには空白を入れない",
+  "allowed_symbols": "？！・「」（）◯%,ー/",
+  "fuseji_char": "◯ (U+25EF)",
+  "rules": [
+    {
+      "id": "FM01",
+      "from": "[、，]|(?<!\\d),|,(?!\\d)",
+      "to": " ",
+      "match": "regex",
+      "mode": "auto",
+      "scope": "any",
+      "note": "読点は消して区切りの空白にする。残すのは数字の間の半角カンマ（3,000）だけ。「期限は、2027年」の読点も消す",
+      "source": "prompt"
+    },
+    {
+      "id": "FM02",
+      "from": "[。．]",
+      "to": " ",
+      "match": "regex",
+      "mode": "auto",
+      "scope": "any",
+      "note": "句点も区切りの空白にする",
+      "source": "prompt"
+    },
+    {
+      "id": "FM03",
+      "from": "[?？]",
+      "to": "？",
+      "match": "regex",
+      "mode": "auto",
+      "scope": "any",
+      "note": "疑問符は全角",
+      "source": "prompt"
+    },
+    {
+      "id": "FM04",
+      "from": "[!！]",
+      "to": "！",
+      "match": "regex",
+      "mode": "auto",
+      "scope": "any",
+      "note": "感嘆符は全角（09 で 1 件）",
+      "source": "telop09"
+    },
+    {
+      "id": "FM05",
+      "from": "％",
+      "to": "%",
+      "match": "literal",
+      "mode": "auto",
+      "scope": "any",
+      "note": "09 完成版は半角 %",
+      "source": "telop09"
+    },
+    {
+      "id": "FM06",
+      "from": "　",
+      "to": " ",
+      "match": "literal",
+      "mode": "auto",
+      "scope": "any",
+      "note": "全角スペースは使わない",
+      "source": "prompt"
+    },
+    {
+      "id": "FM07",
+      "from": "",
+      "to": "",
+      "match": "func",
+      "func": "digits_halfwidth",
+      "mode": "auto",
+      "scope": "any",
+      "note": "全角数字を半角に",
+      "source": "telop09"
+    },
+    {
+      "id": "FM08",
+      "from": "",
+      "to": "",
+      "match": "func",
+      "func": "comma_4digits",
+      "mode": "auto",
+      "scope": "any",
+      "note": "4桁以上にカンマ（1000円→1,000円）。後ろが「年」のものは年号なので付けない",
+      "source": "prompt+telop09"
+    },
+    {
+      "id": "FM09",
+      "from": "(\\d[\\d,]*(?:兆|億|万))(?![円人戸件棟ドル\\d])",
+      "to": "\\1円",
+      "match": "regex",
+      "mode": "review",
+      "scope": "any",
+      "note": "金額なら「円」を付ける（124兆→124兆円）。09 完成版には「3億」も「3億円」もある",
+      "source": "prompt+telop09"
+    },
+    {
+      "id": "FM10",
+      "from": "[一二三四五六七八九十百千]+(?=億|万|円|年|月|日|棟|戸|件|%|割|倍|歳|回|社)",
+      "to": "",
+      "match": "regex",
+      "mode": "review",
+      "scope": "any",
+      "note": "漢数字を算用数字に（三億→3億）。「一人」は例外",
+      "source": "prompt+req_pdf"
+    },
+    {
+      "id": "FM11",
+      "from": "(じゃん|でしょ)(?=[ 。]|$)",
+      "to": "\\1？",
+      "match": "regex",
+      "mode": "review",
+      "scope": "any",
+      "note": "問いかけなら「？」。09 完成版の「じゃん」4件は「？」なし",
+      "source": "prompt+telop09"
+    },
+    {
+      "id": "FM12",
+      "from": " {2,}",
+      "to": " ",
+      "match": "regex",
+      "mode": "auto",
+      "scope": "any",
+      "note": "連続した空白は1つに",
+      "source": "prompt"
+    },
+    {
+      "id": "FM13",
+      "from": "^ +| +$",
+      "to": "",
+      "match": "regex",
+      "mode": "auto",
+      "scope": "any",
+      "note": "行頭・行末の空白は禁止",
+      "source": "prompt"
+    }
+  ]
+}

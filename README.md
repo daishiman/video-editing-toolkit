@@ -4,6 +4,10 @@
 
 案件を受け取ったら、[動画編集ルーティン](docs/video-editing-routine.md)を開き、[案件チェックリスト](docs/case-checklist.md)を `work/<案件ID>/checklist.md` にコピーして使います。
 
+## テロップ作成スキル（Antigravity）
+
+動画からテロップ（SRT・XML）を作るスキルは `.agents/skills/run-telop-transcribe/` にあります。Antigravity への入れ方は[導入手順](.agents/skills/run-telop-transcribe/README.md)を見てください。
+
 ## 文字起こし用のサンプルデータ
 
 `文字起こし用のサンプルデータ/` は動画を含めて約49GBあるため、Gitでは管理せず、メインのチェックアウトにだけ置きます。各ワークツリーには本体を指すシンボリックリンクを置くので、ワークツリーを増やしても容量は増えません。

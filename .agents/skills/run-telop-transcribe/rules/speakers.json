@@ -1,0 +1,26 @@
+{
+  "$comment": "話者の定義と判定のしきい値。label_speakers.py と compose_telops.py が読む。",
+  "roles": {"main": "kobayashi", "sub": "staff"},
+  "speakers": {
+    "kobayashi": {"name": "小林大祐", "role": "演者", "style": "A01_Kobayashi_dialogue", "track": 2, "srt_suffix": "kobayashi"},
+    "staff": {"name": "合いの手（画面外のカメラマン）", "role": "質問・相槌・扉絵の章題の読み上げ", "style": "Z01_staff", "track": 3, "srt_suffix": "staff"},
+    "unknown": {"name": "未判定", "role": "校正の段で文脈から決める", "style": "A01_Kobayashi_dialogue", "track": 2, "srt_suffix": "kobayashi"}
+  },
+  "detection": {
+    "method": "撮影素材の L/R のどちらが大きいか（50ms ごとの L−R 差の、大きい方の半分の中央値）",
+    "min_corr": 0.3,
+    "min_db": 3.0,
+    "mixed_fraction": 0.25,
+    "main_channel": "auto"
+  },
+  "evidence": {
+    "09": "撮影素材 A057C005 と完成テロップ 362 行を照合。小林さんのスタイル（紺の縁）236 行中 234 行が L 優位。合いの手（オレンジの縁）は質問・相槌の 33 行が R 優位。扉絵の章題4つも R 優位（合いの手が読み上げている）",
+    "10": "撮影素材 A057C089 は L 優位 91%（L が主話者）",
+    "11": "撮影素材 C0143 は R 優位 84%（L/R が逆）。だから main_channel は素材ごとに自動で決める",
+    "main_cam": "カット済みの Main_cam.mp4 / mp3 は左右が同じ音（相関 0.998 以上）。話者の判定には撮影素材が要る"
+  },
+  "known_limits": [
+    "短い相槌（1 秒未満）や声が重なった箇所は speaker_unclear / speaker_mixed になりやすい（09 の「お願いします」「恐ろしいですね」など）",
+    "小林さんの強調テロップは、話者が小林さんでもスタイルが変わる（styles.json の emphasis）。話者判定ではなく校正の段で選ぶ"
+  ]
+}

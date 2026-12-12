@@ -1,0 +1,28 @@
+id,from,to,match,mode,scope,note,source
+N01,死(?=[ぬんにねな]),◯,regex,auto,any,YouTube 規約対策（死ぬ→◯ぬ / 死んでも→◯んでも）。伏字は U+25EF,prompt+telop09
+N02,ゴミ,◯ミ,literal,review,any,09 では「マジで◯ミだよ」は伏字、「ゴミ物件」は残した。人や物を強くけなすときだけ伏字,prompt+telop09
+N03,小林\s?大[輔介助],小林大祐,regex,auto,any,09 完成版は空白なし（空白はテロップの改行になるため入れない）,prompt+telop09
+N04,不動産(?:兄貴|あにき|アニキー),不動産アニキ,regex,auto,any,,prompt
+N05,(?:OK|ok|オーケー|オッケー)\s?今日はね,オッケー 今日はね,regex,auto,any,09 完成版は「OK 今日はね」。プロンプトの指示を優先する,prompt
+N06,(?:Chat\s?|チャット)?GPT,Chat GPT,regex,auto,any,,prompt
+N07,頂(?=[いかきくけこっ]),いただ,regex,auto,any,頂く→いただく（頂点・山頂は対象外）,prompt
+N08,貰(?=[いうえおわっ]),もら,regex,auto,any,貰う→もらう,prompt
+N09,(?<=[たいるな])方が(?=いい|良い|よい|良か|よか),ほうが,regex,auto,any,した方がいい→したほうがいい,prompt
+N10,(?<![一-龥々〆])行(?=[かきくけこ]),い,regex,review,any,行く→いく は好みで決める。完成テロップ3本は「行く」を漢字のまま残している（09「町医者に行く」）。前が漢字の「銀行から」「先行き」には当てない（auto だった頃に「銀いから」「先いき」と壊した）。「行き過ぎ」のような複合語も漢字のまま,prompt+telop3
+N11,行っ,いっ,literal,review,any,「行った」は「いった」か「おこなった」かを文脈で決める,prompt
+N12,分か(?=[らりるっ]),わか,regex,auto,any,分かりました→わかりました（分かれるは対象外）,prompt+telop09
+N13,色んな|いろんな|いろいろな,色々な,regex,auto,any,,prompt
+N14,いろいろ,色々,literal,auto,any,,skill
+N15,借入れ,借入,literal,auto,any,,prompt
+N16,入り口,入口,literal,auto,any,,prompt
+N17,"(?<![\d,.])[1１]人(?!目)",一人,regex,auto,any,数字ルールの例外（09 完成版も「一人」）,prompt+telop09
+N18,一つ,1つ,literal,auto,any,一つ目→1つ目,prompt
+N19,二つ,2つ,literal,auto,any,,prompt
+N20,三つ,3つ,literal,auto,any,,prompt
+N21,四つ,4つ,literal,auto,any,,prompt
+N22,五つ,5つ,literal,auto,any,,prompt
+N23,六つ,6つ,literal,auto,any,09 完成版「6つのうち」,prompt+telop09
+N24,七つ,7つ,literal,auto,any,,prompt
+N25,八つ,8つ,literal,auto,any,,prompt
+N26,九つ,9つ,literal,auto,any,,prompt
+N27,[○〇](?=[^\d]|$),◯,regex,review,any,伏字・丸印は U+25EF にそろえる。〇（漢数字のゼロ）は数字なら残す,telop09

@@ -31,3 +31,6 @@
 .env
 .env.*
 .DS_Store
+
+# Python のキャッシュ
+__pycache__/

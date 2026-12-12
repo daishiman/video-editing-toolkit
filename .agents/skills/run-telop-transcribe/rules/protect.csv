@@ -1,0 +1,15 @@
+id,from,to,match,mode,scope,note,source
+P01,じゃん？?,,regex,protect,any,文末の口癖。09 完成版は「？」なし（4件）,prompt+telop09
+P02,からね,,literal,protect,any,文末の語尾,prompt
+P03,だよね,,literal,protect,any,文末の語尾。3本の完成版では編集前の 4〜5 割に減っている（全体の文字は 86〜94% 残る）。プロンプトの指示どおり残すのを基本とし、同じ語尾が続いてくどいときだけ削ってよい（check_proofread が注意を出すので人が確かめる）,prompt+telop3
+P04,(?<![たま])だね,,regex,protect,any,文末の語尾。「ただね」「まだね」の間投助詞は対象外（F20）。「そうだね」の相槌だけは fillers.csv F16 で個別に判断。3本の完成版では編集前の 4〜5 割に減っている（全体の文字は 86〜94% 残る）。プロンプトの指示どおり残すのを基本とし、同じ語尾が続いてくどいときだけ削ってよい（check_proofread が注意を出すので人が確かめる）,prompt+telop3
+P05,よな,,literal,protect,any,「〜よな」「〜んだよな」。3本の完成版では編集前の 4〜5 割に減っている（全体の文字は 86〜94% 残る）。プロンプトの指示どおり残すのを基本とし、同じ語尾が続いてくどいときだけ削ってよい（check_proofread が注意を出すので人が確かめる）,prompt+telop3
+P06,わけだ,,literal,protect,any,「〜わけだ」「〜わけだよ」,prompt
+P07,なんだけど,,literal,protect,any,「なんですけど」に直さない（要件 PDF）,prompt+req_pdf
+P08,でしょ？?,,regex,protect,any,文末の語尾,prompt
+P09,なんだが,,literal,protect,any,口癖,prompt
+P10,オッケー 今日はね,,literal,protect,any,冒頭・まとめの定型句,prompt
+P11,今日はね,,literal,protect,any,定型句。fillers.csv F18 の対象外,prompt
+P12,思いまーす,,literal,protect,any,締めの語尾,prompt
+P13,ということだな,,literal,protect,any,言い切りの文末。fillers.csv F23 の対象外,prompt
+P14,という(?=会社|見通し|話|こと|意味|人|もの|わけ),,regex,protect,any,後ろに名詞が続く「という」は削らない。3本の完成版では編集前の 4〜5 割に減っている（全体の文字は 86〜94% 残る）。プロンプトの指示どおり残すのを基本とし、同じ語尾が続いてくどいときだけ削ってよい（check_proofread が注意を出すので人が確かめる）,prompt+telop3

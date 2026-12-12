@@ -1,0 +1,24 @@
+id,from,to,match,mode,scope,note,source
+M01,実態,実体,literal,review,any,「思考実体」など。「実態調査」は実態のまま,prompt
+M02,受給,需給,literal,review,any,「年金受給」は受給のまま,prompt
+M03,対流,大流,literal,auto,any,ほとんどの場合「大流」（要件 PDF）,prompt+req_pdf
+M04,"(\d[\d,]*|[一二三四五六七八九十百千万]+)個",\1戸,regex,review,any,不動産の文脈では多くの場合「戸」（要件 PDF）,prompt+req_pdf
+M05,リスク強度,リスク許容度,literal,auto,any,,prompt+req_pdf
+M06,強度,許容度,literal,review,any,リスクの文脈なら「許容度」,req_pdf
+M07,加熱,過熱,literal,review,any,市場・景気の文脈なら「過熱」,prompt
+M08,つみたて,積立,literal,auto,any,,prompt
+M09,必携平均,日経平均,literal,auto,any,,prompt
+M10,全進国,先進国,literal,auto,any,,prompt
+M11,細分配,再分配,literal,auto,any,,prompt
+M12,財性出続,財政出動,literal,auto,any,,prompt
+M13,賃収,賃貸収入,literal,auto,any,,prompt
+M14,樽を知る,足るを知る,literal,auto,any,,prompt
+M15,ひょうわ,ひ弱,literal,auto,any,,prompt
+M16,治った,直った,literal,review,any,病気の話なら「治った」のまま,prompt
+M17,顕れ,表れ,literal,auto,any,,prompt
+M18,当期|同期,登記,regex,review,any,whisper の聞き違い（09 で 5 か所）。決算の「当期」は残す,bench09
+M19,売買契約,媒介契約,literal,review,any,whisper の聞き違い（09）。本当に売買契約の話なら残す,bench09
+M20,リスバック,リースバック,literal,auto,any,,bench09
+M21,元本起損,元本毀損,literal,auto,any,,bench09
+M22,犯行(?=を押),ハンコ,regex,auto,any,whisper の聞き違い（09）,bench09
+M23,順法性,遵法性,literal,auto,any,,telop09

@@ -1,0 +1,208 @@
+{
+  "$comment": "テロップの組み立て（compose_telops.py が読む）。数値は 09・10・11 の完成テロップ（セリフ 1,171 枚）の実測。文字数は全角を1、半角を0.5で数える。",
+  "line_chars_max": 16,
+  "line_chars_hard_max": 19,
+  "lines_max": 2,
+  "telop_chars_target": 12,
+  "two_line_chars_max": 27,
+  "line_min_chars": 2,
+  "pair_short_line_chars": 8,
+  "pair_short_line_sec": 1.0,
+  "break_balance_weight": 0.3,
+  "good_break_score": 1.0,
+  "duration_min_sec": 0.6,
+  "duration_split_sec": 6.0,
+  "gap_fill_max_sec": 1.0,
+  "chars_per_sec_warn": 12.0,
+  "fps": {
+    "timebase": 30,
+    "ntsc": true,
+    "value": 29.97002997
+  },
+  "snap_to_frame": true,
+  "split_on_speaker_change": true,
+  "kinsoku": {
+    "$comment": "改行してはいけない位置（compose_telops.py の can_break が読む）。W3C『日本語組版処理の要件』（JLREQ）の文字クラスに合わせた。どれも「この文字の前（後ろ）では割らない」の集合で、文字を足すだけで効く。漢字の熟語・語＋助詞のように文字の種類だけでは決まらないものは score_break の点数で扱う",
+    "no_line_start": "ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶー々〻ゝゞヽヾ」』）〕］｝〉》】〙〗’”‐〜゠–？！‼⁇⁈⁉?!・：；。．、，,.%％",
+    "no_line_start_jlreq": "行頭禁則＝終わり括弧類（cl-02）・ハイフン類（cl-03）・区切り約物（cl-04）・中点類（cl-05）・句点類（cl-06）・読点類（cl-07）・繰返し記号（cl-09）・長音記号（cl-10）・小書きの仮名（cl-11）。テロップは句読点を消すが、手で直した行に残ったときのために入れておく",
+    "no_line_end": "「『（〔［｛〈《【〘〖‘“",
+    "no_line_end_jlreq": "行末禁則＝始め括弧類（cl-01）",
+    "inseparable": "—…‥",
+    "inseparable_jlreq": "分離禁止文字（cl-08）。同じ文字が続く「……」「——」の間では割らない",
+    "number_chars": ",.",
+    "number_prefix": "¥￥$＄#＃№",
+    "number_units": "万億兆円年月日代人戸件棟歳倍割回社分秒時台本枚個位名点度号階室坪%％㎡",
+    "number_jlreq": "数字の途中（3,000）、前置き記号と数字（¥100）、数字と単位（60代 / 100%）では割らない。JLREQ の前置省略記号（cl-24）・後置省略記号（cl-25）と、単位として使う漢字"
+  },
+  "no_break_inside": [
+    "禁則（kinsoku）：小書きの仮名・長音・閉じ括弧・？！を行頭に置かない、開き括弧を行末に置かない、…… を割らない",
+    "数字と単位（3,000万円 / 2024年 / 100% / ¥100）",
+    "カタカナ語・英単語",
+    "漢字の熟語（score_break の点数で避ける）",
+    "「ここで」のような 語＋助詞（要件 PDF の悪い例：「それではここ / で例示を」。score_break の点数で避ける）",
+    "否定・文末表現だけを次の行に送らない（「買い戻せな / い実家」。score_break の点数で避ける）"
+  ],
+  "notes": [
+    "空白（format.json の space_meaning）で句に分け、1句を1行の候補にする",
+    "line_chars_max を超える句は score_break（compose_telops.py）で割る。line_chars_hard_max 以下の句は good_break_score 以上の切れ目があるときだけ割る",
+    "割る位置の点数は score_break − break_balance_weight ×（目標の長さとの差）。目標は句の長さ ÷ 必要な行数",
+    "長い句を割った2行は同じテロップにする。それ以外は、行が pair_short_line_chars 未満か pair_short_line_sec 未満のときだけ次の行と組にする（2行の合計は two_line_chars_max 以下）",
+    "隙間 gap_fill_max_sec 以下は前のテロップを次の開始まで伸ばしてつなぐ（3本で 97.4% が隙間なし）",
+    "duration_split_sec を超えるテロップは flags に long を付ける（2行の組を作らないので、残るのは1句が長いときだけ）",
+    "完成テロップ（3本）は、1枚がおおむね読点1つ分の句。2行テロップは短い句2つか、長い句を割ったもの",
+    "two_line_chars_max は 3本の2行テロップの合計の p90（27）。09 だけのときは 25 だったが、10・11 は2行が多く長い",
+    "外部の指針との違い（references/telop-rules-research.md）：Netflix 日本語は 1 行 16 字・最短 5/6 秒・字幕の間は 2 フレーム以上。このスキルは 1 行 16 字を目標、19 字で wide の印（2 段構え）。最短表示は完成テロップの実測（最短 0.5 秒、p1 0.73 秒。0.83 秒未満は 1.8%）に合わせて 0.6 秒",
+    "読む速さの印（fast）は 12 字/秒。Netflix の 4〜7 字/秒は聴覚障害者向け字幕の値で、完成テロップは p50 7.0 / p90 10.2 / p95 11.2 字/秒。完成版 1,171 枚に当てると、8 字/秒なら 32.6%、10 なら 11.7%、12 なら 3.2% に付く。印が多すぎると見なくなるので 12",
+    "字幕の間を 0 より大きく 2 フレーム未満にしない（Netflix）。gap_fill_max_sec 以下の隙間はつなぐので、組み立てた直後は起きない。手で直したときのために check_output.py が注意を出す"
+  ],
+  "measured": {
+    "$comment": "完成テロップの実測。all は3本を合わせた値。analysis/scripts/telop_stats.py で測った（見出し・扉絵・番号付き・冒頭のハイライトを除くセリフだけ）",
+    "all": {
+      "dialogue_telops": 1171,
+      "lines_distribution": {
+        "1": 622,
+        "2": 539,
+        "3": 9,
+        "5": 1
+      },
+      "line_chars": {
+        "p50": 11,
+        "p90": 15,
+        "p95": 16.5,
+        "max": 20,
+        "over_16_ratio": 0.05
+      },
+      "one_line_total_chars": {
+        "p50": 12,
+        "p90": 16,
+        "max": 19
+      },
+      "two_line_total_chars": {
+        "p50": 21,
+        "p90": 27,
+        "p95": 28,
+        "max": 36
+      },
+      "duration_sec": {
+        "min": 0.5,
+        "p1": 0.73,
+        "p10": 1.23,
+        "p50": 2.17,
+        "p90": 4.01,
+        "p99": 6.17
+      },
+      "chars_per_sec": {
+        "p50": 7.0,
+        "p90": 10.2,
+        "p95": 11.2,
+        "p99": 14.3
+      },
+      "contiguous_ratio": 0.974,
+      "punctuation_lines": 0,
+      "fullwidth_spaces": 0
+    },
+    "09": {
+      "dialogue_telops": 357,
+      "lines_distribution": {
+        "1": 223,
+        "2": 132,
+        "3": 2
+      },
+      "line_chars": {
+        "p50": 11,
+        "p90": 15,
+        "p95": 16,
+        "max": 19
+      },
+      "one_line_total_chars": {
+        "p50": 12,
+        "p90": 16,
+        "max": 19
+      },
+      "two_line_total_chars": {
+        "p50": 21,
+        "p90": 25,
+        "max": 30
+      },
+      "duration_sec": {
+        "min": 0.6,
+        "p10": 1.1,
+        "p50": 1.96,
+        "p90": 3.57
+      },
+      "chars_per_sec": {
+        "p10": 4.6,
+        "p50": 7.0,
+        "p90": 10.3,
+        "max": 16.6
+      },
+      "contiguous_ratio": 0.966,
+      "punctuation_lines": 0,
+      "fullwidth_spaces": 0
+    },
+    "10": {
+      "dialogue_telops": 351,
+      "lines_distribution": {
+        "1": 175,
+        "2": 174,
+        "3": 2
+      },
+      "line_chars": {
+        "p50": 11,
+        "p90": 16,
+        "p95": 17,
+        "max": 19
+      },
+      "two_line_total_chars": {
+        "p50": 21,
+        "p90": 26,
+        "max": 30
+      },
+      "duration_sec": {
+        "min": 0.53,
+        "p10": 1.2,
+        "p50": 2.24,
+        "p90": 3.7
+      },
+      "chars_per_sec": {
+        "p10": 4.8,
+        "p50": 7.4,
+        "p90": 10.7,
+        "max": 16.3
+      },
+      "contiguous_ratio": 0.98
+    },
+    "11": {
+      "dialogue_telops": 463,
+      "lines_distribution": {
+        "1": 224,
+        "2": 233,
+        "3": 5,
+        "5": 1
+      },
+      "line_chars": {
+        "p50": 11.5,
+        "p90": 16,
+        "p95": 17,
+        "max": 20
+      },
+      "two_line_total_chars": {
+        "p50": 22,
+        "p90": 28,
+        "max": 36
+      },
+      "duration_sec": {
+        "min": 0.5,
+        "p10": 1.34,
+        "p50": 2.37,
+        "p90": 4.34
+      },
+      "chars_per_sec": {
+        "p10": 4.6,
+        "p50": 6.7,
+        "p90": 9.7
+      },
+      "contiguous_ratio": 0.976
+    }
+  }
+}

@@ -1,0 +1,139 @@
+{
+  "$comment": "テロップ校正ルールの目次。スクリプトはここに載っているファイルだけを読む。ルールを足すときは該当ファイルに1行足し、scripts/validate_rules.py で検査する。",
+  "version": "2026-12-12",
+  "channel": "不動産アニキの非常識な投資学",
+  "precedence": [
+    {
+      "rank": 1,
+      "source": "req_pdf",
+      "name": "動画編集要件（PDF）",
+      "why": "クライアントの正式な編集マニュアル"
+    },
+    {
+      "rank": 2,
+      "source": "prompt",
+      "name": "文字起こし用プロンプト（PDF付録）",
+      "why": "校正作業の具体的な指示。要件 PDF と食い違うときは要件 PDF を優先する"
+    },
+    {
+      "rank": 3,
+      "source": "telop3",
+      "name": "09・10・11 の完成テロップ（3本、セリフ 1,171 枚の実測）",
+      "why": "数値ルールの根拠。表記ルールでは、3本とも人が守っていない項目を review にする判断材料にする（scripts/rule_evidence.py）"
+    },
+    {
+      "rank": 3,
+      "source": "telop09",
+      "name": "09 の完成テロップだけで測ったもの（10・11 を受け取る前の根拠。3本で確かめ直したものは telop3 を併記）",
+      "why": "数値ルール（文字数・表示時間）の根拠。表記ルールでは、人が守っていない項目を review にする判断材料にする"
+    },
+    {
+      "rank": 4,
+      "source": "bench09",
+      "name": "09 の音声を whisper で起こした結果と完成テロップの差",
+      "why": "whisper に特有の聞き違い"
+    },
+    {
+      "rank": 5,
+      "source": "research",
+      "name": "外部の字幕・話し言葉の資料（国語研 CSJ、Netflix、W3C JLREQ など。references/telop-rules-research.md）",
+      "why": "完成テロップに例が無いもの（フィラーの種類、禁則文字）を補う。完成テロップの実測と食い違うときは実測を優先する"
+    },
+    {
+      "rank": 6,
+      "source": "skill",
+      "name": "このスキルの既定値",
+      "why": "上に書かれていない部分を埋める"
+    }
+  ],
+  "modes": {
+    "auto": "スクリプトが機械的に置き換える。当てても文が壊れないものだけ",
+    "review": "スクリプトは候補を出すだけ。LLM（または人）が文脈を見て決める",
+    "protect": "消したり書き換えたりしてはいけない。校正の前後で数が減ったら警告する"
+  },
+  "stages": {
+    "step1": "行数の固定（draft.tsv と proofread.tsv の行数・id を一致させる）",
+    "step2": "耳と文脈の仕事（LLM）: 聞き取りの修正、要約しない、連用形止めを直す、助詞を補う",
+    "step3": "目と辞書の仕事（スクリプト＋LLM）: auto は apply_rules.py が当て、review は LLM が決める",
+    "step4": "最終監査（check_proofread.py）",
+    "layout": "テロップへの組み立て（compose_telops.py）",
+    "export": "SRT・XML の書き出し（export_telops.py）"
+  },
+  "apply_order": [
+    "misconversion.csv",
+    "notation.csv",
+    "colloquial.csv",
+    "fillers.csv",
+    "grammar.json",
+    "format.json",
+    "protect.csv"
+  ],
+  "apply_order_note": "誤変換を先に直してから表記・口語・フィラーを当てる。句読点はフィラーの判定の手がかりに使うので format.json を最後にする。protect.csv は数えるだけ",
+  "files": [
+    {
+      "file": "misconversion.csv",
+      "stage": "step3",
+      "desc": "専門用語・同音異義語・whisper の聞き違い"
+    },
+    {
+      "file": "notation.csv",
+      "stage": "step3",
+      "desc": "表記統一・伏字・固有名詞"
+    },
+    {
+      "file": "colloquial.csv",
+      "stage": "step3",
+      "desc": "口語接続のスリム化、サ変の「を」、助詞"
+    },
+    {
+      "file": "fillers.csv",
+      "stage": "step3",
+      "desc": "フィラー・口癖・文中の間投助詞の削除"
+    },
+    {
+      "file": "grammar.json",
+      "stage": "step2+step3",
+      "desc": "い抜き・ら抜き（rules）と、LLM が守る文法（llm_guidance）"
+    },
+    {
+      "file": "format.json",
+      "stage": "step3",
+      "desc": "句読点・記号・スペース・数字"
+    },
+    {
+      "file": "protect.csv",
+      "stage": "step4",
+      "desc": "残す語尾・口癖・定型句"
+    },
+    {
+      "file": "layout.json",
+      "stage": "layout",
+      "desc": "1行の文字数・行数・表示時間（09 の実測つき）"
+    },
+    {
+      "file": "speakers.json",
+      "stage": "transcribe+layout",
+      "desc": "話者と判定のしきい値"
+    },
+    {
+      "file": "styles.json",
+      "stage": "export",
+      "desc": "テロップの種類と Premiere のスタイル名、XML の見た目"
+    },
+    {
+      "file": "glossary.csv",
+      "stage": "transcribe",
+      "desc": "固有名詞・専門用語（prompt=yes は文字起こしの初期プロンプトに入る）"
+    }
+  ],
+  "rule_columns": {
+    "id": "分類の頭文字＋連番（M=誤変換 N=表記 C=口語 F=フィラー G=文法 FM=書式 P=保護）。全ファイルで重複させない",
+    "from": "見つける文字列。match が regex なら Python の正規表現",
+    "to": "置き換え後。空なら削除。正規表現の後方参照は \\1。review では置き換え案",
+    "match": "literal（そのまま） / regex（正規表現） / func（scripts/rules_lib.py の関数。func 列に名前）",
+    "mode": "auto / review / protect",
+    "scope": "any（どこでも） / mid（行末以外） / end（行末だけ）",
+    "note": "判断のしかたや例",
+    "source": "precedence の source（複数は + でつなぐ）"
+  }
+}
