@@ -1,0 +1,32 @@
+# 案件の原本・作業コピー・確認記録・納品物
+/文字起こし用*/
+/private/
+/work/
+/deliverables/
+
+# 動画・音声・編集プロジェクト
+*.[Mm][Pp]4
+*.[Mm][Oo][Vv]
+*.[Mm][Kk][Vv]
+*.[Aa][Vv][Ii]
+*.[Ww][Ee][Bb][Mm]
+*.[Mm][Xx][Ff]
+*.[Mm]4[Vv]
+*.[Mm][Tt][Ss]
+*.[Mm]2[Tt][Ss]
+*.[Mm][Pp]3
+*.[Ww][Aa][Vv]
+*.[Mm]4[Aa]
+*.[Aa][Aa][Cc]
+*.[Aa][Ii][Ff]
+*.[Aa][Ii][Ff][Ff]
+*.[Ff][Ll][Aa][Cc]
+*.[Pp][Rr][Pp][Rr][Oo][Jj]
+
+# 圧縮された素材や作業環境の設定
+*.[Zz][Ii][Pp]
+*.[Rr][Aa][Rr]
+*.7[Zz]
+.env
+.env.*
+.DS_Store
