@@ -1,0 +1,46 @@
+{
+  "$comment": "直しを学ぶ仕組み（scripts/learn.py）の設定。学んだ中身は knowledge/learning.json（ここには置かない。設定は増えず、中身だけが増える）。数を変えたら、次の observe か learn.py set で全件が判定し直される。",
+  "max_change_chars": 6,
+  "$max_change_chars": "1 か所の直しとして学ぶ長さの上限（字）。これより長い差は言い換え・聞き漏れ・編集のカットとみなして学ばない",
+  "max_context_chars": 3,
+  "$max_context_chars": "直しの前後に付ける文脈の上限（字）。その回の中で必ず同じ直しになる最短の形を探す",
+  "min_from_chars": 2,
+  "$min_from_chars": "学ぶ形（文脈を含めた直す前）の最短。1 字の形はどこにでも当たるので学ばない",
+  "review": {
+    "min_adopted": 2,
+    "min_precision": 0.5,
+    "delete_min_videos": 2,
+    "delete_min_precision": 0.9,
+    "$comment": "候補（review）にする条件。合わせて min_adopted 回以上直され（人でも校正でも。1 回だけの直しはその文に限った聞き違いが多く、09 で確かめると候補の 4% しか当たらなかった。2 回以上なら 48%）、直された割合が min_precision 以上。語を消す直しは編集のカットと見分けにくいので、delete_min_videos 本以上で delete_min_precision 以上消されたときだけ（カットせずに起こす方針）"
+  },
+  "auto": {
+    "min_videos": 2,
+    "min_videos_llm_only": 3,
+    "min_adopted": 3,
+    "min_precision": 0.9,
+    "min_kana_chars": 3,
+    "kinds": [
+      "replace"
+    ],
+    "$comment": "自動で当てる（auto）条件。別の動画 min_videos 本以上で、合わせて min_adopted 回以上直され（人の直しが無ければ min_videos_llm_only 本以上）、直された割合が min_precision 以上の置き換え。足す・消す直しは候補どまり。仮名だけで min_kana_chars 字未満の形（かん→から）は、別の語の中（いかん・やかん）にも出るので候補どまり"
+  },
+  "off": {
+    "min_seen": 3,
+    "max_precision": 0.5,
+    "reverts": 2,
+    "$comment": "外す（off）条件。min_seen 回以上出て直された割合が max_precision 未満か、学んだ直しが reverts 回以上元に戻された"
+  },
+  "term": {
+    "near_ratio": 0.75,
+    "review_min_adopted": 1,
+    "auto_min_adopted": 2,
+    "$comment": "表記の直し（直した後が漢字・カタカナの語で、読みが同じか近い。新宅→信託、渡鍋→渡辺。濁点の違いは無視）の条件。near_ratio 以上の読みの近さで表記とみなし、review_min_adopted 回直されたら候補、auto_min_adopted 回以上・直された割合 0.9 以上・別の動画 2 本以上（auto.min_videos）で自動。1 本の中で何度直されても自動にしない（同じ話題の回で 家庭→仮定 のような取り違えが固まるのを防ぐ）。異体字だけの違い（渡邊→渡辺）は 1 回で自動。どちらも、似た表記（異体字・読みが同じ・近い）にも候補として当てる"
+  },
+  "store": {
+    "keep_videos": 20,
+    "prune_after_videos": 6,
+    "max_candidates": 3000,
+    "$comment": "ナレッジを大きくしすぎない設定。観察中の候補は candidates.jsonl に分け、prune_after_videos 本のあいだ直されなかった 1 回きりの候補は捨てる。max_candidates を超えたら、直された回数が少なく古いものから捨てる。残した候補は再学習で差し替えられるように動画ごとの回数を保つ。長い差（rewrites.jsonl。カット・言い換え）は新しい keep_videos 本分だけ残す。observe --keep で学んだ回（基準のサンプル）の候補と長い差は、古くなっても捨てず、max_candidates の件数にも数えない"
+  },
+  "report_top": 40
+}

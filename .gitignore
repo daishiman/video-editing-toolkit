@@ -31,3 +31,9 @@
 .env
 .env.*
 .DS_Store
+
+# Python のキャッシュ
+__pycache__/
+.learn.lock
+.learn-pending/
+.learn-stage-*/

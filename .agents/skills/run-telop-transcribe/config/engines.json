@@ -1,0 +1,110 @@
+{
+  "$comment": "文字起こしエンジンとモデルの台帳。setup_env.py と transcribe.py が読む。モデルを足すときはここに1件追加するだけでよい。",
+  "$comment_home": "スキルが自分で入れるものの置き場所。venv/（pip を拒む Python 用の numpy）と tools/（whisper.cpp の公式リリース）を置く。",
+  "home_env": "TELOP_HOME",
+  "home_default": "~/.telop-skill",
+  "python": {
+    "$comment": "スクリプトを動かす Python の条件。min_version を変えたら scripts/bootstrap.sh と bootstrap.ps1 の最低版も合わせる。3.9 は macOS 付属の /usr/bin/python3（3.9.6）で全工程を通して決めた。",
+    "min_version": "3.9",
+    "packages": {
+      "numpy": {
+        "import": "numpy",
+        "pip": "numpy",
+        "apt": "python3-numpy",
+        "used_by": "label_speakers.py（撮影素材の L/R を比べて話者を分ける）",
+        "required_when": "--with-speakers（pipeline の prepare に --reference か --stereo を付けたとき）"
+      },
+      "pykakasi": {
+        "import": "pykakasi",
+        "pip": "pykakasi",
+        "used_by": "learn.py と rules_lib.py（学んだ直しを、読みが同じ・近い書き方と異体字にも当てる。scripts/yomi.py）",
+        "required_when": "無くても動く（読みで照らすルールだけが効かない。異体字と元の形の直しは効く）"
+      }
+    },
+    "install": {
+      "darwin": [
+        "brew install python",
+        "Homebrew が無ければ xcode-select --install（Python 3.9 が入る）か https://www.python.org/downloads/macos/"
+      ],
+      "linux": [
+        "sudo apt-get install -y python3 python3-venv python3-pip",
+        "sudo dnf install -y python3 python3-pip"
+      ],
+      "windows": [
+        "winget install -e --id Python.Python.3.12"
+      ]
+    }
+  },
+  "engine": {
+    "name": "whisper.cpp",
+    "cli": "whisper-cli",
+    "vad_tool": "whisper-vad-speech-segments",
+    "$comment_vad_tool": "whisper-cli と一緒に入る（Homebrew・公式リリース）。--vad が抜いた無音の位置を正確に求め、文字の時刻を元の時間へ戻すのと、聞き漏れ（話しているのに文字が無い所）を探すのに使う。無ければ音の大きさから推定する",
+    "min_version": "1.8.0",
+    "install": {
+      "darwin": [
+        "sh scripts/bootstrap.sh（Homebrew が無ければ公式インストーラーで入れ、brew install ffmpeg whisper-cpp）"
+      ],
+      "linux": [
+        "sudo apt-get install -y ffmpeg",
+        "whisper.cpp は x86_64 なら公式リリースの whisper-bin-ubuntu-x64.tar.gz を自動で取る。ほかはソースからビルド: https://github.com/ggml-org/whisper.cpp"
+      ],
+      "windows": [
+        "winget install -e --id Gyan.FFmpeg",
+        "whisper.cpp は公式リリースの whisper-bin-x64.zip を自動で取る: https://github.com/ggml-org/whisper.cpp/releases"
+      ]
+    },
+    "release": {
+      "$comment": "Homebrew が使えない OS で whisper-cli を取る先。実行ファイルは v1.x.y ではなく bNNNN のビルド番号のリリースに付いている（2026-12-12 確認）。新しい順に探し、最初に見つかったものを使う。",
+      "repo": "ggml-org/whisper.cpp",
+      "assets": {
+        "windows-amd64": "whisper-bin-x64.zip",
+        "windows-arm64": "whisper-bin-win-cpu-arm64.zip",
+        "linux-x86_64": "whisper-bin-ubuntu-x64.tar.gz"
+      }
+    },
+    "ffmpeg": {
+      "winget": "Gyan.FFmpeg",
+      "apt": "ffmpeg"
+    }
+  },
+  "models_dir_env": "TELOP_MODELS_DIR",
+  "models_dir_default": "~/.whisper-models",
+  "default_model": "large-v3-turbo",
+  "models": {
+    "large-v3-turbo": {
+      "file": "ggml-large-v3-turbo.bin",
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin",
+      "bytes": 1624555275,
+      "dtw": "large.v3.turbo",
+      "note": "既定。精度と速さの釣り合いが最もよい（09 の比較結果は references/engine-choice.md）"
+    },
+    "kotoba-whisper-v2.0": {
+      "file": "ggml-kotoba-whisper-v2.0.bin",
+      "url": "https://huggingface.co/kotoba-tech/kotoba-whisper-v2.0-ggml/resolve/main/ggml-kotoba-whisper-v2.0.bin",
+      "bytes": 1519521155,
+      "dtw": null,
+      "note": "日本語専用に蒸留したモデル。比較用"
+    },
+    "large-v3": {
+      "file": "ggml-large-v3.bin",
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin",
+      "bytes": 3095033483,
+      "dtw": "large.v3",
+      "note": "最も重い。turbo で誤りが多い素材の再実行用"
+    },
+    "base": {
+      "file": "ggml-base.bin",
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
+      "bytes": 147951465,
+      "dtw": "base",
+      "note": "動作確認だけに使う。日本語の精度は低い"
+    }
+  },
+  "vad_model": {
+    "file": "ggml-silero-v5.1.2.bin",
+    "url": "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin",
+    "bytes": 885098
+  },
+  "prompt_lead": "不動産アニキの小林大祐です。"
+}

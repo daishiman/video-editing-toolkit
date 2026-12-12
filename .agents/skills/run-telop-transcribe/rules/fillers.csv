@@ -1,0 +1,33 @@
+id,from,to,match,mode,scope,note,source
+F01,要は,,literal,auto,any,口癖。テロップに入れない（09 では Vrew 10→完成 2。残った 2 は見落とし）,prompt+telop09
+F02,やっぱ(?!り),,regex,auto,any,口癖（09 では 5→0）,prompt+telop09
+F03,やっぱり,,literal,review,any,文脈上必要なら残す（09 では 4→0）,prompt+telop09
+F26,(?:あの|えっと|えーと|ええと|まあ|まぁ)ですね(?=[、 ]|$),,regex,auto,any,フィラーに「ですね」が付いた形（国語研 CSJ はこれもフィラーとして扱う。あのですね→）。F04〜F08 が先に「あの」「まあ」だけを消すと「ですね」が残るので、この位置に置いて先に当てる,research
+F04,まぁ,,literal,auto,any,フィラー,prompt
+F05,(?<!まあ)まあ(?!まあ),,regex,review,any,「まあまあ」は残す,prompt
+F06,あの[ー〜ぉ]+,,regex,auto,any,伸ばした「あの」はフィラー,prompt
+F07,あの(?=[、 ]),,regex,review,any,「あの会社」の指示語は残す（09 では 3→1）,prompt+telop09
+F08,えーっと|えーと|ええと|えっと,,regex,auto,any,フィラー,prompt
+F09,(?:^|(?<=[、 ]))えー+(?=[、 ]),,regex,review,any,驚きの「えー？」は残す,skill
+F10,なんか,,literal,review,any,意味の薄いものだけ消す（09 では 4→3 残存）,prompt+telop09
+F11,ちょっと,,literal,review,any,「ちょっと待って」など意味のあるものは残す,prompt
+F12,これ,,literal,review,any,指示語として必要なら残す（09 完成版でも多数残存）,prompt+telop09
+F13,この(?!ね),,regex,review,any,同上,prompt+telop09
+F14,もう,,literal,review,any,「もう一度」「もうない」など意味のあるものは残す,prompt
+F15,あとは,,literal,review,any,09 では 3→2 残存,prompt+telop09
+F16,そうだね,,literal,review,any,意味の薄い相槌だけ消す,prompt
+F17,(?<=[をにでが])ね(?=[、。 ]|$),,regex,review,any,文中の間投助詞（をね→を / にね→に / でね→で）。3本の完成版で 6→3 と半分は残る（09「俺たちがね」、11「愛情でね」）。言い切りを和らげる「ね」は残し、文中で間延びさせているだけの「ね」を消す,prompt+telop3
+F18,(?<!今日は)(?<=は)ね(?=[、。 ]|$),,regex,auto,any,俺はね→俺は / 今後はね→今後は。「今日はね」は残す,prompt
+F19,(?<=と)ね(?=[、 ]),,regex,review,any,09 では「とね」3→2 残存,prompt+telop09
+F20,(?<=ただ)ね(?=[、。 ]|$),,regex,auto,any,ただね→ただ,prompt
+F21,このね(?=[、。 ]|$),,regex,auto,any,「このね」は丸ごと消す,prompt
+F22,(?<=[とでにはがもば])さ(?=[、。 ]|$),,regex,review,any,とさ→と / 違えばさ→違えば。3本の完成版で 7→5 と多くが残る（09「この2つはさ」、11「遠い北海道から来るのにさ」）。話し手らしさとして残すのが基本。同じ「さ」が続くときだけ削る,prompt+telop3
+F23,(ただ|うち|ても|は|で|が)だなぁ?(?=[、。 ]|$),\1,regex,auto,any,ただだな→ただ / 〜うちだな→〜うち。「ということだな」は protect,prompt
+F24,(?<=\S)ですね(?=[、 ]),,regex,review,any,文中の「ですね」。返事の「そうですね」は残す（09 では 6→4 残存）,prompt+telop09
+F25,ね(?=[、 ]),,regex,review,any,そのほかの文中の「ね」（09 では「ね＋空白」8→2）,prompt+telop09
+F27,その[ー〜ぉ]+,,regex,auto,any,伸ばした「その」はフィラー（国語研 CSJ）。指示語の「その」は伸ばさないので F06 と同じ扱い,research
+F28,(?:^|(?<=[、 ]))(?:う[ーう]*ーん|ん[ーっ]+)(?=[、 ]|$),,regex,review,any,考え込む間（国語研 CSJ のフィラー「うーん」）。迷い・反応を見せたいときだけ残す。Vrew・whisper とも 3本で 0 回（ほぼ自動で落ちる）,research
+F29,(?:^|(?<=[、 ]))あ[ーぁ]+(?=[、 ]|$),,regex,review,any,間をつなぐ「あー」（国語研 CSJ）。気づき・納得の「あー」は残す,research
+F30,(?:^|(?<=[、 ]))うん(?=[、 ]|$),,regex,review,any,単独の相槌「うん」。3本の完成版では 0 枚（whisper の下書きには 11 行）。消すのが基本で、問いへの答えとして要るときだけ残す。行ごと消えるなら edits.tsv に <削除> と書く,telop3
+F31,(?:^|(?<=[、 ]))はい(?=[、 ]|$),,regex,review,any,単独の「はい」。3本の完成版では 0 枚（whisper の下書きには 10 行）。相槌・合図の「はい」は消す。問いへの答えで、ないと意味が通らないときだけ残す（ケバ取りの考え方）,telop3
+F32,"(?:^|(?<=[、 ]))([^\s、]{2,})[、 ]+\1(?=[、 ？！]|$)",\1,regex,review,any,すぐ続く同じ語の繰り返し（ケバ取りの「単純な繰り返し」）。3本の完成版では 0 回、whisper の下書きには 5 回（なるほど なるほど / 15億 15億 など）。1 つにまとめる。強調のためにわざと繰り返しているなら残す,telop3

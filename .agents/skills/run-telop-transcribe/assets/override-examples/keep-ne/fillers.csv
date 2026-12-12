@@ -1,0 +1,3 @@
+id,from,to,match,mode,scope,note,source
+F18,(?<!今日は)(?<=は)ね(?=[、。 ]|$),,regex,review,any,この回は語りかけの「はね」を残す回（既定は auto で消す）。残すか消すかを文脈で決める,skill
+F20,,,literal,off,any,この回は「ただね」を消さない（mode=off で既定のルールを外す）,skill
