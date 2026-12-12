@@ -4,9 +4,9 @@
 
 案件を受け取ったら、[動画編集ルーティン](docs/video-editing-routine.md)を開き、[案件チェックリスト](docs/case-checklist.md)を `work/<案件ID>/checklist.md` にコピーして使います。
 
-## テロップ作成スキル（Antigravity）
+## テロップ作成スキル
 
-動画からテロップ（SRT・XML）を作るスキルは `.agents/skills/run-telop-transcribe/` にあります。Antigravity への入れ方は[導入手順](.agents/skills/run-telop-transcribe/README.md)を見てください。
+Antigravity・Claude Code・Codex・Grok Build などで、動画から Premiere Pro 用の SRT と XML を作れます。AIにセットアップを頼むときは、次の導入手順を渡し、利用環境を指定してください。Claude Desktop・Cowork・Claude.ai 用の登録ZIPを作る手順も載せています。[テロップ作成スキルの導入](.agents/skills/run-telop-transcribe/README.md)
 
 ## 文字起こし用のサンプルデータ
 

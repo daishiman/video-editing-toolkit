@@ -4,9 +4,9 @@
 
 | 資料 | 場所 | 使ったところ |
 |---|---|---|
-| 文字起こし用プロンプト（PDF の付録） | `文字起こし用のサンプルデータ/共通資料/文字起こし用プロンプト（PDF付録）.txt`（写しは `source-prompt.md`） | 校正ルールのすべての元 |
-| 動画編集要件 PDF（10 ページ） | `文字起こし用のサンプルデータ/共通資料/不動産アニキの非常識な投資学 動画編集要件.pdf` | 改行位置の良い例・悪い例、L/R の話者、誤変換の例、章題の表記 |
-| 09 の完成テロップ | `文字起こし用のサンプルデータ/09_25320不実家/09_25320不実家_完成テロップ.txt` | `measurements.md` の実測、CER の正解 |
+| 文字起こし用プロンプト（PDF の付録） | `文字起こし用のサンプルデータ/共通資料/文字起こし用プロンプト（PDF付録）.txt` | [校正の対応表と全文](source-prompt.md) |
+| 動画編集要件 PDF（10 ページ） | `文字起こし用のサンプルデータ/共通資料/不動産アニキの非常識な投資学 動画編集要件.pdf` | [ページ別の対応表](source-prompt.md#動画編集要件-pdf-との対応) |
+| 09・10・11 の完成テロップ | サンプル各案件の `*_完成テロップ.txt` | 本文・区切り・表示の実測と比較 |
 | 09 の完成動画 | 同じフォルダの `25320不実家_藤原拓也_装飾あり.mp4` | テロップの色と話者の対応、時刻の基準 |
 | Vrew の文字起こし | 各案件の `Main_cam.txt` | 削り方の実測（Vrew → 完成テロップ）、CER の比較 |
 | 撮影素材 | 09 `A057C005`、10 `A057C089`、11 `C0143` | L/R の話者分けの実測 |
@@ -23,15 +23,14 @@
 
 ## Premiere Pro
 
-- キャプションをグラフィックにアップグレード（Adobe）: https://community.adobe.com/announcements-732/discuss-upgrade-captions-to-graphics-313291
 - SRT と Premiere の手順: https://www.captionplug.com/blog/srt-files-premiere-pro
 - Vrew と Premiere の連携: https://ics.media/entry/200910/
 - FCP7 xmeml の Text ジェネレーター（参考実装。読むだけ）: https://github.com/takeyama88/premiere-fcp-xml — Premiere 2026 の制約（root に `<bin>` を置かない、非 ASCII のパスを書かない、`&` が `&amp;` と表示される）の出どころ
 - GraphicAndType で編集できる字幕を書く実装（採らなかった案）: https://github.com/linwownil/xmeml
 
-## Antigravity Skills
+## スキルの利用環境
 
-- Skills（公式）: https://antigravity.google/docs/skills
+- 各環境のスキル探索先と呼び出し方は [導入手順](../README.md#使う環境) を参照。
 - 探索パス（公式）: https://antigravity.google/docs/customization-discovery/
 - 権限とサンドボックス（公式）: https://antigravity.google/docs/permissions/
 - Claude Code からの移行（公式）: https://antigravity.google/docs/migration/claude-code/

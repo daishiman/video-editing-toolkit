@@ -10,6 +10,7 @@
       DIR/project.md（この回の構成メモ）が無ければひな形を置く。
 
   python3 pipeline.py finish --dir work/<案件ID>/telop [--name 名前] [--offset-sec 秒] [--encoding utf-8|utf-8-bom|utf-16]
+      [--no-learn] [--refresh-rules]
       check_proofread --fix（edits.tsv を draft.tsv に当てて proofread.tsv を作る）→ compose_telops → export_telops → check_output
       → learn（校正の直しをナレッジ knowledge/ に溜める。次の回の prepare から当たる。references/knowledge.md）
       確認はこの1回だけ。auto ルールの当て忘れは --fix で自動で直す。
@@ -17,8 +18,8 @@
       注意と印（long・fast・wide）では止まらない。人に見てもらう。
 
 動画ごとの違い（出演者・冒頭の予告・残す言い直しなど）は、DIR/override/ に rules/ と同じ名前のファイルを置き、
-違う所だけを書く（references/per-video.md）。prepare と finish はそのたびに rules/ と重ねて DIR/rules_merged/ を作り、
-validate_rules を通してから全段に --rules-dir で渡す。override/ が無ければ rules/ をそのまま使う。
+違う所だけを書く（references/per-video.md）。prepare 時にルールを重ねて校正用のスナップショットを保存する。
+finish は下書きと同じルールを使う。ルールを意図して反映し直すときは --refresh-rules で下書きから再生成する。
 学んだ直し（ナレッジの rules/learned.csv）があれば、override/ より先に重ねる（override/ で外せる）。
 人が直した版（完成テロップ・直した SRT）から学ぶときは learn.py observe --dir DIR --fixed 直した版。
 
@@ -34,6 +35,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import rules_lib as rl  # noqa: E402
+from apply_rules import RULES_SNAPSHOT  # noqa: E402
 
 TEMPLATE = HERE.parent / "assets" / "project-template.md"
 
@@ -57,7 +59,7 @@ def rules_args(d: Path) -> list[str]:
         print("学んだ直しも、この回の上書き（override/）も無し。rules/ をそのまま使います。")
         for n in notes:
             print(f"  {n}")
-        return []
+        return ["--rules-dir", str(path)]
     print(f"rules/ に重ねました（{len(notes)} 件）→ {path}")
     for n in notes:
         print(f"  {n}")
@@ -93,7 +95,14 @@ def prepare(a: argparse.Namespace) -> None:
 
 
 def finish(a: argparse.Namespace) -> None:
-    rd = rules_args(a.dir)  # 校正の途中で override/ を直していても、ここで重ね直す
+    snapshot = a.dir / RULES_SNAPSHOT
+    if a.refresh_rules:
+        rd = rules_args(a.dir)
+        run("apply_rules", str(a.dir / "transcript.json"), "--out-dir", str(a.dir), "--force", *rd)
+    if snapshot.is_dir():
+        rd = ["--rules-dir", str(snapshot)]
+    elif not a.refresh_rules:
+        rd = rules_args(a.dir)  # 旧版で作った作業フォルダーにはスナップショットがない
     run("check_proofread", str(a.dir), "--fix", *rd)
     run("compose_telops", str(a.dir), *rd)
     ex = ["export_telops", str(a.dir), "--offset-sec", str(a.offset_sec), *rd]
@@ -101,8 +110,12 @@ def finish(a: argparse.Namespace) -> None:
         ex += ["--name", a.name]
     ex += ["--encoding", a.encoding]
     run(*ex)
-    run("check_output", str(a.dir / "export"), *rd)
-    learn(a.dir)
+    check = [str(a.dir / "export"), "--telops", str(a.dir / "telops.json"), "--offset-sec", str(a.offset_sec), *rd]
+    if a.name:
+        check += ["--name", a.name]
+    run("check_output", *check)
+    if not a.no_learn:
+        learn(a.dir)
     print(f"\n後半が終わりました。{a.dir / 'export'} を Premiere に読み込みます（references/premiere-import.md）。")
 
 
@@ -131,6 +144,8 @@ def main() -> int:
     f.add_argument("--offset-sec", type=float, default=0.0)
     f.add_argument("--encoding", default="utf-8", choices=["utf-8", "utf-8-bom", "utf-16"],
                    help="SRT の文字コード。Premiere で化けたときだけ変える")
+    f.add_argument("--no-learn", action="store_true", help="検証用。今回の校正を共有ナレッジに登録しない")
+    f.add_argument("--refresh-rules", action="store_true", help="現在のルールで下書きを作り直し、既存の edits.tsv を当てる")
     a = ap.parse_args()
     prepare(a) if a.cmd == "prepare" else finish(a)
     return 0

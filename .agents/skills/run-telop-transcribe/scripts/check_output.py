@@ -1,18 +1,9 @@
 #!/usr/bin/env python3
-"""export_telops.py が書いた SRT と XML を検査する（Premiere に渡す前の最後の確認）。
+"""SRT と XML の構造、本文、改行、開始・終了時刻、話者のトラックを検査する。
 
 使い方:
   python3 check_output.py work/<案件ID>/telop/export
-
-NG（終了コード 1）:
-  SRT: 番号・時刻の形が崩れている / 開始 >= 終了 / 同じファイルの中で時刻が重なる / 句読点・全角スペースが残る /
-       空行が 2 つ以上続く（Premiere はそこで読み込みをやめる）
-  XML: 読めない / xmeml v4 でない / root に <bin> がある / 非 ASCII のファイルパス / 同じトラックでクリップが重なる /
-       本文に「&」がある（Premiere の Text ジェネレーターは &amp; をそのまま表示する）
-  SRT と XML の枚数・本文が食い違う、話者ごとの SRT の合計が全員分と合わない
-注意: 1行が line_chars_hard_max を超える / 3行以上 / 時刻が 29.97fps のフレームからずれる /
-      ミリ秒を切り捨てて読むと前のフレームになる（Premiere の読み方。export_telops.py は切り上げで書く）/
-      テロップの間が 0 より大きく 2 フレーム未満（ちらついて見える。つなぐか 2 フレーム以上空ける）
+  python3 check_output.py DIR/export --telops DIR/telops.json --offset-sec 0
 """
 from __future__ import annotations
 
@@ -22,134 +13,164 @@ import math
 import re
 import sys
 import unicodedata
-import xml.etree.ElementTree as ET
+from collections import defaultdict
+from collections.abc import Callable
+from itertools import zip_longest
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-RULES = HERE.parent / "rules"
-TIME = re.compile(r"^(\d{2}):(\d{2}):(\d{2}),(\d{3}) --> (\d{2}):(\d{2}):(\d{2}),(\d{3})$")
-FPS = 30000 / 1001
+from export_telops import output_name
+from telop_files import FPS, Cue, read_srt, read_xml
+
+RULES = Path(__file__).resolve().parent.parent / "rules"
+FrameItem = tuple[int, int, tuple[str, ...]]
 
 
-def width(s: str) -> float:
-    return sum(1 if unicodedata.east_asian_width(c) in "FWA" else 0.5 for c in s)
+def width(text: str) -> float:
+    return sum(1 if unicodedata.east_asian_width(c) in "FWA" else 0.5 for c in text)
 
 
-def read_text(path: Path) -> str:
-    """export_telops.py --encoding のどれで書いたものでも読む（UTF-16 は BOM で見分ける）。"""
-    raw = path.read_bytes()
-    return raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
+def load_output(path: Path, reader: Callable[..., list[Cue]], ng: list[str]) -> list[Cue]:
+    try:
+        return reader(path, strict=True)
+    except (OSError, ValueError) as e:
+        ng.append(str(e))
+        return []
 
 
-def read_srt(path: Path, ng: list, warn: list, hard: float) -> list[tuple[float, float, list[str]]]:
-    text = read_text(path).replace("\r\n", "\n")
-    if re.search(r"\n[ \t]*\n[ \t]*\n", text.strip()):
-        ng.append(f"{path.name}: 空行が 2 つ以上続く所がある（Premiere はそこで読み込みをやめる）")
-    out = []
-    for n, block in enumerate([b for b in re.split(r"\n\s*\n", text.strip()) if b.strip()], 1):
-        lines = block.splitlines()
-        if len(lines) < 3 or lines[0].strip() != str(n) or not (m := TIME.match(lines[1].strip())):
-            ng.append(f"{path.name} {n} 枚目: 番号・時刻の形が崩れている {lines[:2]}")
-            continue
-        g = [int(x) for x in m.groups()]
-        s = g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000
-        e = g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000
-        body = lines[2:]
-        if s >= e:
-            ng.append(f"{path.name} {n}: 開始 >= 終了")
-        if out and s < out[-1][1] - 0.0005:
-            ng.append(f"{path.name} {n}: 前のテロップと重なる（{out[-1][1]:.3f} > {s:.3f}）")
-        elif out and 0.0005 < s - out[-1][1] < 2 / FPS - 0.0005:
-            warn.append(f"{path.name} {n}: 前のテロップとの間が 2 フレーム未満（{(s - out[-1][1]) * 1000:.0f}ms）")
-        for t in (s, e):
+def inspect_srt(path: Path, cues: list[Cue], ng: list[str], warn: list[str], layout: dict) -> None:
+    previous_end = 0.0
+    for n, cue in enumerate(cues, 1):
+        label = f"{path.name} {n} 枚目"
+        if n > 1:
+            gap = cue.start - previous_end
+            if gap < -0.0005:
+                ng.append(f"{label}: 前のテロップと重なっています")
+            elif 0.0005 < gap < 2 / FPS - 0.0005:
+                warn.append(f"{label}: 前のテロップとの間が 2 フレーム未満です（{gap * 1000:.0f}ms）")
+        previous_end = cue.end
+        for t in (cue.start, cue.end):
             f = t * FPS
             if abs(f - round(f)) * 1000 / FPS > 1.0:
-                warn.append(f"{path.name} {n}: {t:.3f} 秒がフレームの境目からずれる")
+                warn.append(f"{label}: {t:.3f} 秒がフレームの境目からずれています")
             elif math.floor(f + 1e-6) != round(f):
-                warn.append(f"{path.name} {n}: {t:.3f} 秒は切り捨てで読むと {round(f) - 1} フレームになる（ミリ秒を切り上げて書く）")
-        joined = "".join(body)
-        if re.search(r"[、。　]", joined):
-            ng.append(f"{path.name} {n}: 句読点・全角スペース「{joined}」")
-        if len(body) > 2:
-            warn.append(f"{path.name} {n}: {len(body)} 行")
-        if any(width(b) > hard for b in body):
-            warn.append(f"{path.name} {n}: 1行が {hard} 字を超える「{' / '.join(body)}」")
-        out.append((s, e, body))
-    return out
+                warn.append(f"{label}: 切り捨て時に {t:.3f} 秒が前のフレームになります")
+        if any(re.search(r"[、。　]", line) for line in cue.lines):
+            ng.append(f"{label}: 句読点または全角スペースがあります")
+        if len(cue.lines) > layout["lines_max"]:
+            warn.append(f"{label}: {len(cue.lines)} 行あります")
+        hard = layout["line_chars_hard_max"]
+        if any(width(line) > hard for line in cue.lines):
+            warn.append(f"{label}: 1行が {hard} 字を超えています「{' / '.join(cue.lines)}」")
 
 
-def read_xml(path: Path, ng: list) -> list[tuple[int, int, int, str]]:
-    try:
-        root = ET.parse(path).getroot()
-    except ET.ParseError as e:
-        ng.append(f"{path.name}: XML として読めない（{e}）")
-        return []
-    if root.tag != "xmeml" or root.get("version") != "4":
-        ng.append(f"{path.name}: root が <xmeml version=\"4\"> ではない")
-    if root.find("bin") is not None:
-        ng.append(f"{path.name}: root に <bin> がある（Premiere が黙って読み込みに失敗する）")
-    for p in root.iter("pathurl"):
-        if not (p.text or "").isascii():
-            ng.append(f"{path.name}: 非 ASCII のファイルパス {p.text}")
-    rate = root.find("sequence/rate")
-    if rate is None or rate.findtext("timebase") != "30" or rate.findtext("ntsc") != "TRUE":
-        ng.append(f"{path.name}: シーケンスが 30 / NTSC（29.97fps）ではない")
-    items = []
-    for v, track in enumerate(root.iterfind("sequence/media/video/track"), 1):
-        prev_end = -1
-        for g in track.iterfind("generatoritem"):
-            s, e = int(g.findtext("start")), int(g.findtext("end"))
-            body = next((p.findtext("value") or "" for p in g.iter("parameter") if p.findtext("parameterid") == "str"), "")
-            if "&" in body:
-                ng.append(f"{path.name} V{v}: 本文に & がある「{body}」")
-            if s >= e:
-                ng.append(f"{path.name} V{v}: 開始 >= 終了（{s} {e}）")
-            if s < prev_end:
-                ng.append(f"{path.name} V{v}: クリップが重なる（{prev_end} > {s}）「{body}」")
-            prev_end = e
-            items.append((v, s, e, body))
-    return items
+def frames(cue: Cue) -> FrameItem:
+    return round(cue.start * FPS), round(cue.end * FPS), cue.lines
+
+
+def xml_text(item: FrameItem) -> FrameItem:
+    start, end, lines = item
+    return start, end, tuple(line.replace("&", "＆") for line in lines)
+
+
+def compare(label: str, seen: list, expected: list, ng: list[str]) -> None:
+    if len(seen) != len(expected):
+        ng.append(f"{label}: 件数が {len(seen)} 件です（期待値 {len(expected)} 件）")
+    for n, (actual, target) in enumerate(zip_longest(seen, expected), 1):
+        if actual != target:
+            ng.append(f"{label} {n} 件目: 本文・改行・時刻・トラックのいずれかが一致しません"
+                      f"（実際 {actual}、期待 {target}）")
+            return
+
+
+def check(export_dir: Path, data: dict | None, name: str | None, offset: float, rules_dir: Path) -> int:
+    layout = json.loads((rules_dir / "layout.json").read_text(encoding="utf-8"))
+    speakers = json.loads((rules_dir / "speakers.json").read_text(encoding="utf-8"))["speakers"]
+    tracks_by_suffix = defaultdict(set)
+    for s in speakers.values():
+        tracks_by_suffix[s["srt_suffix"]].add(s["track"])
+
+    if name is None:
+        if data is not None:
+            name = output_name(data)
+        else:
+            xmls = sorted(export_dir.glob("*.xml"))
+            if len(xmls) != 1:
+                raise ValueError(f"{export_dir} に XML が {len(xmls)} 個あります。確認する名前を --name で指定してください")
+            name = xmls[0].stem
+
+    ng: list[str] = []
+    warn: list[str] = []
+    srt = export_dir / f"{name}.srt"
+    whole = load_output(srt, read_srt, ng)
+    if not whole:
+        ng.append(f"{srt.name}: テロップが 0 枚です")
+    inspect_srt(srt, whole, ng, warn, layout)
+
+    parts = {}
+    for suffix in sorted(tracks_by_suffix):
+        path = export_dir / f"{name}_{suffix}.srt"
+        if path.exists():
+            parts[suffix] = load_output(path, read_srt, ng)
+            if not parts[suffix]:
+                ng.append(f"{path.name}: テロップが 0 枚です")
+            inspect_srt(path, parts[suffix], ng, warn, layout)
+    srt_order = lambda cue: (cue.start, cue.end, cue.lines)
+    compare("話者別 SRT の合計と全員分 SRT", sorted(srt_order(cue) for part in parts.values() for cue in part),
+            [srt_order(cue) for cue in whole], ng)
+
+    xml = load_output(export_dir / f"{name}.xml", read_xml, ng)
+    compare("XML と全員分 SRT", sorted(map(frames, xml)), sorted(xml_text(frames(cue)) for cue in whole), ng)
+    actual_xml = {frames(cue): cue.track for cue in xml}
+    for suffix, cues in parts.items():
+        for n, cue in enumerate(cues, 1):
+            track = actual_xml.get(xml_text(frames(cue)))
+            if track not in tracks_by_suffix[suffix]:
+                ng.append(f"{name}_{suffix}.srt {n} 枚目: XML のトラック {track} が話者の指定と一致しません")
+
+    if data is not None:
+        shift = round(offset * data["fps"]["value"])
+        expected_whole: list[FrameItem] = []
+        expected_parts: dict[str, list[FrameItem]] = defaultdict(list)
+        expected_xml = []
+        for t in data["telops"]:
+            entry = speakers[t["speaker"]]
+            item = t["start_frame"] + shift, t["end_frame"] + shift, tuple(t["lines"])
+            expected_whole.append(item)
+            expected_parts[entry["srt_suffix"]].append(item)
+            expected_xml.append((entry["track"], xml_text(item)))
+        compare("全員分 SRT と telops.json", list(map(frames, whole)), expected_whole, ng)
+        for suffix in sorted(parts.keys() | expected_parts.keys()):
+            compare(f"{name}_{suffix}.srt と telops.json", list(map(frames, parts.get(suffix, []))),
+                    expected_parts[suffix], ng)
+        compare("XML と telops.json", sorted((cue.track, frames(cue)) for cue in xml), sorted(expected_xml), ng)
+
+    for title, messages in (("NG", ng), ("注意", warn)):
+        for message in messages[:10]:
+            print(f"{title} {message}")
+        if len(messages) > 10:
+            print(f"{title} …ほか {len(messages) - 10} 件")
+    part_counts = "、".join(f"{k} {len(v)}" for k, v in parts.items())
+    tracks = "・".join(f"V{v}" for v in sorted({cue.track for cue in xml}))
+    print(f"SRT {len(whole)} 枚（{part_counts}）、XML {len(xml)} クリップ（{tracks}）")
+    print("結果: " + ("NG" if ng else "OK（ファイルの構造と出力間の整合を確認）"))
+    return 1 if ng else 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("export_dir", type=Path, help="export_telops.py の書き出し先（DIR/export）")
     ap.add_argument("--rules-dir", type=Path, default=RULES)
+    ap.add_argument("--name", help="確認するファイル名（拡張子なし）")
+    ap.add_argument("--telops", type=Path, help="照合に使う telops.json")
+    ap.add_argument("--offset-sec", type=float, default=0.0, help="書き出し時に指定したオフセット")
     a = ap.parse_args()
-
-    layout = json.loads((a.rules_dir / "layout.json").read_text(encoding="utf-8"))
-    suffixes = {s["srt_suffix"] for s in json.loads((a.rules_dir / "speakers.json").read_text(encoding="utf-8"))["speakers"].values()}
-    ng: list[str] = []
-    warn: list[str] = []
-    xmls = sorted(a.export_dir.glob("*.xml"))
-    if len(xmls) != 1:
-        print(f"{a.export_dir} に XML が {len(xmls)} 個あります（1 個のはず）", file=sys.stderr)
+    try:
+        data = json.loads(a.telops.read_text(encoding="utf-8")) if a.telops else None
+        return check(a.export_dir, data, a.name, a.offset_sec, a.rules_dir)
+    except (OSError, ValueError, KeyError, TypeError, OverflowError) as e:
+        print(f"NG {e}", file=sys.stderr)
+        print("結果: NG")
         return 2
-    name = xmls[0].stem
-    whole = read_srt(a.export_dir / f"{name}.srt", ng, warn, layout["line_chars_hard_max"])
-    per = {sx: read_srt(p, ng, warn, layout["line_chars_hard_max"])
-           for sx in suffixes if (p := a.export_dir / f"{name}_{sx}.srt").exists()}
-    items = read_xml(xmls[0], ng)
-
-    if sum(len(v) for v in per.values()) != len(whole):
-        ng.append(f"話者ごとの SRT の合計 {sum(len(v) for v in per.values())} 枚が全員分 {len(whole)} 枚と合わない")
-    if len(items) != len(whole):
-        ng.append(f"XML のクリップ {len(items)} 個が SRT {len(whole)} 枚と合わない")
-    srt_bodies = sorted((round(s * FPS), "\n".join(b)) for s, _, b in whole)
-    xml_bodies = sorted((s, body.replace("\r", "\n")) for _, s, _, body in items)
-    diff = [(x, y) for x, y in zip(srt_bodies, xml_bodies) if x[1] != y[1].replace("＆", "&") or abs(x[0] - y[0]) > 1]
-    if diff:
-        ng.append(f"SRT と XML で時刻か本文が違うテロップが {len(diff)} 枚（最初: {diff[0]}）")
-
-    for title, msgs in (("NG", ng), ("注意", warn)):
-        for m in msgs[:10]:
-            print(f"{title} {m}")
-        if len(msgs) > 10:
-            print(f"{title} …ほか {len(msgs) - 10} 件")
-    tracks = sorted({v for v, *_ in items})
-    print(f"SRT {len(whole)} 枚（" + "、".join(f"{k} {len(v)}" for k, v in sorted(per.items())) + f"）、XML {len(items)} クリップ（V{tracks}）")
-    print("結果: " + ("NG" if ng else "OK（Premiere で読み込めます。手順は references/premiere-import.md）"))
-    return 1 if ng else 0
 
 
 if __name__ == "__main__":

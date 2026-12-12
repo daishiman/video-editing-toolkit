@@ -1,7 +1,7 @@
 # 元の文字起こしプロンプトと、スキルでの置き場所
 
 依頼者から受け取った「付録：文字起こし用プロンプト（全文）」を、このスキルのどこで実行しているかの対応表。原文は末尾にそのまま残す。
-ルールを直すときは、原文ではなく `rules/` を直す（原文は出典として残すだけ）。
+共通ルールの更新手順は [保守と検証](steps.md#保守と検証) を参照する。
 
 ## 対応表
 
@@ -9,9 +9,9 @@
 |---|---|---|
 | 0. ミッション: Vrew のブロック行数を完全維持 | `draft.tsv` / `proofread.tsv` の行と id | 校正では行と id を変えない（`check_proofread.py` が NG にする）。テロップの区切り直しは校正の後に `compose_telops.py` が行う |
 | 0. 台本は用語・文脈の確認用 | `transcribe.py --prompt-file`、LLM の校正 | 台本の固有名詞を whisper の初期プロンプトに入れ、校正でも参照する |
-| 0. コードブロックで出力 | （使わない） | ファイル（TSV）でやり取りする |
+| 0. コードブロックで出力 | `edits.tsv`、`proofread.tsv`、SRT・XML | 校正差分はTSVでやり取りし、Premiere用のファイルを書き出す |
 | Step 1 行数スキャンとブロック同期 | `check_proofread.py` | 行数・id のずれを NG にする。空にした行も行として残す |
-| Step 2-1 要約・端折り禁止、文末の口癖保護 | `rules/protect.csv`（P01〜P14）、`proofread-guide.md` | 保護語は auto ルールが壊さない。LLM が消すと `check_proofread.py` が注意を出す。要約は「原文から大きく変わった」で注意 |
+| Step 2-1 要約・端折り禁止、文末の口癖保護 | `rules/protect.csv`（P01〜P14）、`proofread-guide.md` | `check_proofread.py` が保護語の消失や大きな変更を検出する。隣の行にも残らない保護語を発話ごと削除した場合は NG |
 | Step 2-2 連用形止め禁止 | `proofread-guide.md` | LLM の判断 |
 | Step 2-3 助詞の補完・サ変の「を」抜き・「とか」「って」の適正化 | `rules/colloquial.csv` C06〜C08（review） | 候補を `review.md` に出し、LLM が決める |
 | Step 3-1 い抜き・ら抜き | `rules/grammar.json` G01〜G10 | G01〜G08 は auto。G09・G10 は誤りやすいので review |
@@ -22,19 +22,33 @@
 | Step 3-3 伏字 | `rules/notation.csv` N01・N02 | 「死ぬ」系は auto。「ゴミ」は文脈で決める（review） |
 | Step 3-3 固有名詞・定型句・平仮名・送り仮名の統一 | `rules/notation.csv` N03〜N27、`rules/glossary.csv` | 多くは auto。「行った」など読みが割れるものは review |
 | Step 3-3 数字・記号・スペース | `rules/format.json` FM01〜FM13 | 句読点を空白に、疑問符を全角に、4桁以上にカンマ、などは auto |
-| Step 3-4 誤変換 | `rules/misconversion.csv` M01〜M23 | 文脈で意味が変わるもの（実態・受給・個 など）は review |
-| Step 4 最終照合 | `check_proofread.py`、`check_output.py` | 機械で確かめられることはすべてスクリプトで検査する |
+| Step 3-4 誤変換 | `rules/misconversion.csv` M01〜M26 | 文脈で意味が変わる実態／実体、一棟／一等、件目／軒目、対流／大流などは校正候補にする |
+| Step 4 最終照合 | `check_proofread.py`、`check_output.py` | 校正の行IDと禁則、SRT・XML の本文と開始・終了時刻、話者別ファイルの対応を検査する |
 
-## 原文と違えたところ
+## 現行手順への読み替え
 
 | 項目 | 原文 | スキル | 理由 |
 |---|---|---|---|
 | 入力 | Vrew のテキストと Premiere 書き出し音声 | 動画・音声を whisper.cpp で文字起こし | 文字ごとの時刻が取れ、Vrew を使わずに済む（`engine-choice.md`） |
-| 音声の聞き取り | LLM が音声を聞く | whisper の確信度の低い文字を `review.md` に出し、LLM が文脈で直す | Antigravity の LLM は長い音声を確実に聞けない |
+| 音声の聞き取り | LLM が音声を聞く | whisper の確信度の低い文字を `review.md` に出し、校正者が文脈と必要箇所の原音で確認する | 長尺音声の聞き直し箇所を時刻で絞れる |
 | 「これ」「この」「もう」 | 削除 | review（候補として出すだけ） | 09 完成版では「これ」58%・「この」72% が残っていた |
 | 「〜というのは」 | 「〜は」へ | review | 09 完成版では残している箇所がある |
-| 「オッケー 今日はね」 | オッケー | オッケー（N05） | 09 完成版は「OK 今日はね」だったが、プロンプトの指示を優先した |
+| 冒頭の定型句 | 「オッケー 今日はね」に統一して保護 | 「オッケー 今日はね」（N05・P10・P11） | 09 完成版の「OK 今日はね」は、付録指定の表記に揃える |
 | 半角スペース | 意味の区切り・息継ぎ | 意味の区切り＝**テロップの改行・区切りの候補** | 09 完成版では、本文中の半角スペースが画面上の改行だった |
+
+## 動画編集要件 PDF との対応
+
+| ページ | 仕様 | 反映先 |
+|---|---|---|
+| 1 | 発言に沿う。4桁以上の算用数字にカンマ。出演者の初出表示は「小林 大祐」 | 校正ガイドと `rules/format.json`。初出の名前表示は編集側で指定表記を入れる。会話字幕の名前に入れる空白とは区別する |
+| 3 | 文節を切らない改行。演者とスタッフに別スタイル | `compose_telops.py`、`rules/layout.json`、`rules/speakers.json`。実テンプレート上の名前は `A01_Kobayashi_dialogue`・`Z01_staff` |
+| 3・8 | 扉絵とヘッダーは台本の章題で揃える。おまけにはヘッダーを付けない（p.1） | `project.md` に章題とおまけを記録し、編集者がテンプレートで作る |
+| 4 | 撮影素材の L/R は異なる音声 | `prepare --reference` と `label_speakers.py`。チャンネル対応は素材ごとに判定する |
+| 6 | 本番シーケンスの V2 はテロップ、V3 は画像 | XML の読み込み用 V2/V3 から本番 V2 に配置する。[Premiere Pro への読み込み](premiere-import.md) |
+| 8 | 同音異義語、助詞、話し言葉、数字表記 | `rules/misconversion.csv`・`rules/colloquial.csv`・`rules/format.json` と校正ガイド |
+| 9・10 | 公開前の画面確認、案件に応じたPR表示、音声・表示規制 | `project.md` に依頼者から確定した表示文言や確認箇所を記録し、編集者が確認・反映する |
+
+画角・色・BGM・効果音・演出・納品設定は動画編集工程で扱う。元の資料の場所は [出典](sources.md) を参照する。
 
 ## 原文
 

@@ -10,14 +10,8 @@ sh $S/bootstrap.sh --check --with-speakers   # Windows: powershell -ExecutionPol
 ```
 
 - exit 0 なら次へ。撮影素材が無く話者分けをしない回は `--with-speakers` を外す（numpy が無くても通る）。
-- exit 1 なら、足りないものが表示される。ユーザーに**ターミナルで**次を実行してもらう（`!` を頭に付けてもよい）。
-  足りないものだけを入れる。パスワードを聞かれることがあるので、エージェントの裏の実行では進まない。
-  - macOS / Linux: `sh .agents/skills/run-telop-transcribe/scripts/bootstrap.sh`
-  - Windows: `powershell -ExecutionPolicy Bypass -File .agents\skills\run-telop-transcribe\scripts\bootstrap.ps1`
-- bootstrap が入れる順: Homebrew（macOS で無いとき。公式インストーラー）→ Python 3.9 以上 → numpy →
-  ffmpeg と whisper-cli（macOS は brew、Windows は winget と公式リリース、Linux は apt-get と公式リリース）→ モデル（約 1.6GB）。
+- exit 1 なら不足した項目を確認し、[初回の準備](../README.md#初回の準備)の手順をパソコンのターミナルで実行する。
 - 「手順書の python3 は ○○ に読み替えて」と出たら、以降の `python3` をその Python に置き換える。
-- 配る処理は Python だけ、という規約の例外が bootstrap の 2 本。Python が無いと Python で自分を入れられないため。
 
 ## 2. 素材と作業フォルダを決める
 
@@ -28,7 +22,7 @@ sh $S/bootstrap.sh --check --with-speakers   # Windows: powershell -ExecutionPol
   空白か読点で区切る。glossary.csv にある語は書かなくてよい。20語程度まで（多すぎると過学習する）。
 - 出演者や構成がいつもと違う回（ゲストがいる、演者 1 人、この回だけ「ね」を残す、縦型など）は、
   references/per-video.md を読んで `DIR/override/` を置く。違わなければ何もしない。
-- 台本や依頼で分かる構成（章題、予告、告知、伏字）は `DIR/project.md` に書く（prepare がひな形を置く。空でも進める）。
+- 章題、予告、告知、伏字と公開時の表示文言は `DIR/project.md` に書く。依頼者から共有された PR 表記や確認箇所は編集時に参照する。
 
 ## 3. 文字起こし
 
@@ -63,8 +57,8 @@ python3 $S/apply_rules.py DIR/transcript.json
 - auto のルールを当てた `DIR/draft.tsv`（列は `id`、`speaker`、`text`。スクリプトが読む）と、
   校正の作業表 `DIR/review.md`（全行の本文と、行ごとの確認すること）、時刻を持つ `DIR/proofread.json` ができる。
 - `DIR/edits.tsv` か `DIR/proofread.tsv` が既にあると exit 2 で止まる（校正の結果を守るため）。
-- 当てるのは rules/ に、学んだ直し（knowledge/rules/learned.csv）と `DIR/override/` を重ねたもの（`DIR/rules_merged/`）。
-  重ねた内訳は最初に表示される。rules/ だけで当てたいときは `--rules-dir .agents/skills/run-telop-transcribe/rules`。
+- `rules/` → 学んだ直し → `DIR/override/` の順で重ねる。下書きで使った規則を `DIR/rules_snapshot/` に保存し、finish でも使う。
+  `rules/` だけで当てたいときは `--rules-dir .agents/skills/run-telop-transcribe/rules`。
 
 ## 6. LLM が校正する
 
@@ -80,7 +74,7 @@ python3 $S/check_proofread.py DIR
 - `DIR/edits.tsv` があれば、毎回それを draft.tsv に当てて `DIR/proofread.tsv` を作り直してから監査する。
   edits.tsv が無いとき（人が proofread.tsv を手で作った）は、proofread.tsv をそのまま監査する。
 - auto ルールの当て忘れは `--fix` で自動で直る（finish は最初から付けて呼ぶ）。
-- それ以外の NG（edits.tsv の形、draft に無い id、使えない話者 id、句読点や全角スペースの残り）は、
+- それ以外の NG（edits.tsv の形、draft に無い id、使えない話者 id、句読点や全角スペースの残り、保護語を含む発話の行削除）は、
   表示された id の行だけ edits.tsv で直す。
 - 注意（保護語が減った、大きく変わった、unknown のまま、確信度の低い文字を書き換えた）は直さずに報告へ回す。
   「大きく変わった」は要約していないかの目安。「確信度の低い文字を書き換えた」は推測で直していないかの目安。
@@ -110,27 +104,34 @@ python3 $S/export_telops.py DIR [--name 名前] [--offset-sec 秒] [--encoding u
 ## 10. 書き出しを検査する
 
 ```bash
-python3 $S/check_output.py DIR/export
+python3 $S/check_output.py DIR/export --telops DIR/telops.json --rules-dir DIR/rules_snapshot
 ```
 
-「結果: OK」なら完了。注意だけなら完了として報告に書く。NG（時刻の重なり、句読点の残り、XML の形、
-SRT と XML の食い違い、本文の「&」、空行の連続など）が出たときだけ、その行を edits.tsv で直して finish をもう 1 回。
+「結果: OK」でファイル構造と、全員分・話者別の SRT と XML の整合を確認できる。注意は報告に添える。
+`--name` や `--offset-sec` を付けて書き出した場合は、同じ引数を検査にも渡す。
 
 ## 11. Premiere に読み込む
 
-references/premiere-import.md の手順をユーザーに案内する。SRT を話者ごとにキャプショントラックへ読み込むのが基本。
-XML はキャプションが使えないときの予備。
+[Premiere Pro への読み込み](premiere-import.md) を参照する。キャプションで編集する場合は話者ごとの SRT、テキストクリップを使う場合は XML を選ぶ。
 
-## 12. 直しを学ぶ（finish が自動で行う）
+## 12. 直しを学ぶ
+
+finish の最後に校正の変更を学ぶ。人が直した版を登録する手順は [ナレッジ](knowledge.md#5-コマンド) を参照する。
+
+## 保守と検証
+
+1. 作業を `work/` の検証用フォルダーに分ける。基準の 09・10・11 を同じ入力条件で通し、`finish --no-learn` で書き出す。評価時に完成版由来の学習結果を除外する場合は、専用の空の `TELOP_KNOWLEDGE_DIR` を指定する。
+2. `compare_final.py` で生成結果と同じ案件の完成テロップを比較する。本文の一致、テロップの切れ目・改行、未分類の長い差を読む。完成版のハイライト、見出し、カットに起因する差は、音声と編集内容で確かめる。
+3. 案件固有の差は `DIR/override/` に置く。人が確認した表記・言い回しは [ナレッジ](knowledge.md) へ登録する。共通規則にする根拠があれば、付録・要件PDFの [対応表](source-prompt.md) と照らし、該当する `rules/` の行を更新する。既存行と同じ条件を持つルールは統合する。`rule_evidence.py` は3本の完成版で語が残った例と消えた例を確認する補助に使える。
+4. `validate_rules.py` を通し、既存の `transcript.json` に変更を当てる。`finish --refresh-rules --no-learn` で下書きとルールのスナップショットを作り直し、既存の `edits.tsv` を当てる。変更後の `review.md` を確認し、3本の出力検査と比較をもう一度行う。
+
+`DIR` を検証用作業フォルダー、`FIXED` をその案件の完成テロップのパスに設定する。
 
 ```bash
-python3 $S/learn.py observe --dir DIR                      # 校正の直し
-python3 $S/learn.py observe --dir DIR --fixed 完成テロップ.txt  # 人が直した版（SRT・TSV も可）
+python3 "$S/validate_rules.py"
+python3 "$S/pipeline.py" finish --dir "$DIR" --refresh-rules --no-learn
+python3 "$S/compare_final.py" "$DIR/telops.txt" "$FIXED" --md "$DIR/compare.md"
 ```
-
-- 1 本 1 秒ほど。前と同じ入力なら「飛ばしました」と出て何もしない（学び直すなら `--force`）。
-- 失敗しても finish は止まらない。テロップはできているので、学ぶのは次の回でもよい。
-- 仕組み・状態の条件・引き方・外し方は references/knowledge.md。
 
 ## つまずきやすい点
 
@@ -148,15 +149,8 @@ python3 $S/learn.py observe --dir DIR --fixed 完成テロップ.txt  # 人が�
   edits.tsv を消すと校正が消える。apply_rules と prepare は、edits.tsv があると止まる。
 - **合いの手の取りこぼし。** whisper は短い相槌（「恐ろしいですね」など）を拾わないことがある。完成版と比べて足りなければ、
   人が Premiere で足す。
-- **完成テロップが増えたら** `python3 $S/compare_final.py DIR/telops.txt 完成テロップ.txt` で、作ったテロップとの差（本文の一致率、
-  2 行の割合、切れ目、編集者が置き換え・消し・足した語）を見る。そのうえで
-  `python3 $S/rule_evidence.py 文字起こし用のサンプルデータ` で、ルールごとに編集者が消したか残したかを数え、
-  auto・review・protect の見直しに使う（保守の作業。案件のたびには回さない）。
-  完成テロップは編集でカットした後のものなので、**消えている文は「起こさなくてよい」証拠にしない**（文字起こしはカットしない）。
 - **テロップが語の途中で切れる・早く出る。** whisper-vad-speech-segments が無いと、音量から推定する代わりの方法で時刻を戻す。
   brew の whisper-cpp に入っているので、`bootstrap.sh --check` で見つからなければ入れ直す。
-- **ルールを直したら** `python3 $S/validate_rules.py` を通す。id の重複、正規表現の誤り、mode の綴りを検査する。
 - **学んだ直しが間違って当たる。** `learn.py find 語` で id を見て `learn.py set <id> off`。learning.json は手で直さない（次の observe で上書きされる）。
-- **スキルを丸ごと置き換えると、学んだ直しが消える。** 先に knowledge/ を写しておくか、`TELOP_KNOWLEDGE_DIR` でスキルの外に置く。
 - **時刻の基準。** 時刻は文字起こしに使った素材の先頭を 0 秒とする。Premiere では**カットする前の**素材に合わせて置く。
   フレームは 29.97fps（1001/30000）前提。だんだんずれるときは premiere-import.md を見る。

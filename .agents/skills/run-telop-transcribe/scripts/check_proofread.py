@@ -11,6 +11,7 @@ proofread.tsv を作り直してから監査する。edits.tsv が無ければ�
 NG（直すまで次へ進めない。終了コード 1）:
   edits.tsv の形が違う・draft.tsv に無い id がある / 行数・id が draft.tsv と違う / 話者 id が speakers.json に無い / 列の数が違う
   句読点・全角スペース・行頭行末の空白が残っている / auto ルールがまだ当たる（--fix で直る）
+  保護語のある行を丸ごと消し、隣の行にも残らない（単独のケバ取り・相槌を除く）
 注意（目で確かめる。終了コード 0）:
   保護語が減った / 原文から大きく変わった（要約していないか） / 話者が unknown のまま / 見慣れない記号
   確信度の低い文字を書き換えた（推測で直していないか）
@@ -70,6 +71,7 @@ def main() -> int:
               file=sys.stderr)
         return 2
     rules = rl.load_rules(a.rules_dir)
+    fillers = [r for r in rules if r.file == "fillers.csv" and r.mode != "protect" and not r.to]
     speakers = set(json.loads((a.rules_dir / "speakers.json").read_text(encoding="utf-8"))["speakers"])
     allowed = json.loads((a.rules_dir / "format.json").read_text(encoding="utf-8"))["allowed_symbols"]
     try:
@@ -116,7 +118,6 @@ def main() -> int:
         parts = rl.split_parts(r["text"], r["speaker"])
         if not parts:
             emptied += 1
-            continue
         for sp, _ in parts:
             if sp not in speakers:
                 add(ng, "話者 id", f"{tag}: {sp!r}（使えるのは {', '.join(sorted(speakers))}）")
@@ -134,17 +135,22 @@ def main() -> int:
                 add(warn, "見慣れない記号", f"{tag}: {''.join(sorted(odd))}「{auto}」")
             if auto != text and a.fix:
                 fixed += 1
-        if a.fix:
+        if a.fix and parts:
             r["text"] = "｜".join(t if sp == r["speaker"] else f"@{sp} {t}" for sp, t in new_parts)
-        body = " ".join(t for _, t in parts)
+        body = " ".join(t for _, t in (new_parts if a.fix else parts))
         if d := by_id.get(r["id"]):
+            # 単独の相槌・ケバの削除は候補ルールで照合する。「そうだね」の全削除も文脈で許容する。
+            deleted_filler = bool(d["text"] and not body) and any(
+                not rule.apply(d["text"]).strip() for rule in fillers
+            )
             before, after = rl.protect_counts(d["text"], rules), rl.protect_counts(body, rules)
             lost = [k for k in before if after[k] < before[k]]
-            if lost:
+            if lost and not deleted_filler:
                 # 語を隣の行へ移してよい（「今日はね」を前の行へ、など）。前後1行を合わせても減っていれば注意にする
                 wb, wa = (rl.protect_counts(" ".join(neighbors(r["id"], key)), rules) for key in ("draft", "proof"))
                 if lost := [k for k in lost if wa[k] < wb[k]]:
-                    add(warn, "保護語が減った", f"{tag}: {', '.join(lost)}「{d['text']}」→「{body}」")
+                    messages = warn if body else ng
+                    add(messages, "保護語が減った", f"{tag}: {', '.join(lost)}「{d['text']}」→「{body}」")
             if (j := meta.get(r["id"])) and j.get("low_confidence"):
                 # 下書きに残っている「自信がない文字」が校正後に消えていたら、そこを書き換えている
                 gone = Counter(j["low_confidence"]) & Counter(d["text"]) - Counter(body)
@@ -153,11 +159,10 @@ def main() -> int:
                     add(warn, "確信度の低い文字を書き換えた（推測で直していないか。listen.md）",
                         f"{tag} {mmss(j['start'])}: {''.join(gone.elements())}「{d['text']}」→「{body}」")
             ratio = difflib.SequenceMatcher(None, d["text"], body, autojunk=False).ratio()
-            if ratio < SIMILARITY_WARN:
+            if ratio < SIMILARITY_WARN and not deleted_filler:
                 add(warn, "原文から大きく変わった（要約していないか）", f"{tag}: {ratio:.2f}「{d['text']}」→「{body}」")
 
-    if listen:
-        write_listen(listen, a.dir / "listen.md")
+    write_listen(listen, a.dir / "listen.md")
     if unknown:
         ids = list(dict.fromkeys(unknown))
         add(warn, f"話者が unknown のまま（{len(ids)} 行。書き出しでは主話者のトラックに入る）", "id " + ", ".join(ids))

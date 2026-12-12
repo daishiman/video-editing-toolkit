@@ -34,3 +34,6 @@
 
 # Python のキャッシュ
 __pycache__/
+.learn.lock
+.learn-pending/
+.learn-stage-*/

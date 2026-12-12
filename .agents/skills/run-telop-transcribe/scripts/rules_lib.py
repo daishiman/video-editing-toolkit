@@ -272,20 +272,29 @@ def apply_auto(text: str, rules: list[Rule]) -> tuple[str, list[str]]:
 
 def review_hits(text: str, rules: list[Rule]) -> list[dict]:
     """review のルールに当たる箇所を、置き換え案つきで返す（本文は変えない）。
-    同じ文字に複数のルールが当たったときは、apply_order で先のルールだけを残す（「ですね」と「ね」など）。
+    複数のルールが重なったら原則として先のルールが優先。同じ学習条件から出た別の置き換え案は並べる。
     protect に当たる文字（「今日はね」など）には候補を出さない。"""
     taken = {i for r in rules if r.mode == "protect" for m in r.finditer(text) for i in range(m.start(), m.end())}
+    learned_matches = {}
     out = []
     for r in rules:
         if r.mode != "review":
             continue
         for m in r.finditer(text):
             span = set(range(m.start(), max(m.end(), m.start() + 1)))
-            if span & taken:
+            match = (r.match, r.src, r.scope, m.start(), m.end())
+            learned = r.file == LEARNED
+            if span & taken and not (learned and match in learned_matches):
                 continue
+            suggest = m.expand(r.to) if r.match == "regex" else r.to
+            if learned:
+                suggestions = learned_matches.setdefault(match, set())
+                if suggest in suggestions:
+                    continue
+                suggestions.add(suggest)
             taken |= span
             out.append({"rule": r.id, "at": m.start(), "found": m.group(0),
-                        "suggest": m.expand(r.to) if r.match == "regex" else r.to, "note": r.note})
+                        "suggest": suggest, "note": r.note})
     return out
 
 

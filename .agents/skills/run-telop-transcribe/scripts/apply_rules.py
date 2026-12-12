@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 import unicodedata
 from collections import Counter
@@ -26,6 +27,7 @@ sys.path.insert(0, str(HERE))
 import rules_lib as rl  # noqa: E402
 
 TSV_HEADER = "id\tspeaker\ttext"
+RULES_SNAPSHOT = "rules_snapshot"
 
 
 def fmt(t: float) -> str:
@@ -154,6 +156,12 @@ def main() -> int:
     record = {"transcript": str(a.transcript.resolve()), "rules_version": rl.load_index(a.rules_dir)["version"],
               "source": tr.get("source"), "engine": tr.get("engine"), "rows": rows}
     (out / "proofread.json").write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
+    snapshot = out / RULES_SNAPSHOT
+    if a.rules_dir.resolve() != snapshot.resolve():
+        snapshot.mkdir(exist_ok=True)
+        for rule_file in a.rules_dir.iterdir():
+            if rule_file.is_file() and rule_file.suffix in {".csv", ".json"}:
+                shutil.copy2(rule_file, snapshot / rule_file.name)
     n_auto = sum(len(r["applied"]) for r in rows)
     print(f"行 {len(rows)}、auto で直した行 {sum(1 for r in rows if r['applied'])}（ルール適用 {n_auto} 回）、"
           f"確認することがある行 {n_todo} → {out / 'review.md'}（校正の作業表）, draft.tsv, proofread.json")

@@ -32,6 +32,10 @@ RULES = HERE.parent / "rules"
 ENCODINGS = {"utf-8": "utf-8", "utf-8-bom": "utf-8-sig", "utf-16": "utf-16"}  # utf-16 は BOM 付きになる
 
 
+def output_name(data: dict) -> str:
+    return f"{Path((data.get('source') or {}).get('path') or 'telop').stem}_telop"
+
+
 def srt_time(frame: int, num: int = 1001, den: int = 30000) -> str:
     """フレーム番号を SRT の時刻にする。ミリ秒は切り上げ（1 フレーム目は 33.37ms → 034）。"""
     ms = math.ceil(frame * num * 1000 / den - 1e-9)
@@ -151,6 +155,8 @@ def main() -> int:
     ap.add_argument("--rules-dir", type=Path, default=RULES)
     a = ap.parse_args()
     enc = "utf-8-bom" if a.bom else a.encoding
+    if a.name is not None and (not a.name.strip() or a.name in {".", ".."} or any(c in a.name for c in "/\\:\x00")):
+        ap.error("--name には拡張子を除いたファイル名を指定してください。パスは使えません。")
 
     src = a.dir / "telops.json"
     if not src.exists():
@@ -162,11 +168,14 @@ def main() -> int:
     speakers = json.loads((a.rules_dir / "speakers.json").read_text(encoding="utf-8"))["speakers"]
     fps = data["fps"]["value"]
     shift = round(a.offset_sec * fps)
+    if any(t["start_frame"] + shift < 0 for t in telops):
+        print("--offset-sec を適用するとテロップの開始時刻が負になります。", file=sys.stderr)
+        return 2
     for t in telops:
         t["start_frame"] += shift
         t["end_frame"] += shift
     colors = {k["track"]: k["xml_color"] for k in style["kinds"].values() if k.get("track") and k.get("xml_color")}
-    name = a.name or f"{Path((data.get('source') or {}).get('path') or 'telop').stem}_telop"
+    name = a.name or output_name(data)
     out = a.dir / "export"
     out.mkdir(exist_ok=True)
 
@@ -174,9 +183,12 @@ def main() -> int:
     msgs = [f"{name}.srt（{n_all} 枚）"]
     for suffix in dict.fromkeys(s["srt_suffix"] for s in speakers.values()):
         part = [t for t in telops if speakers.get(t["speaker"], speakers["unknown"])["srt_suffix"] == suffix]
+        path = out / f"{name}_{suffix}.srt"
         if part:
-            n = write_srt(part, out / f"{name}_{suffix}.srt", enc)
-            msgs.append(f"{name}_{suffix}.srt（{n} 枚）")
+            n = write_srt(part, path, enc)
+            msgs.append(f"{path.name}（{n} 枚）")
+        else:
+            path.unlink(missing_ok=True)  # 同名で書き出し直したときに、以前の話者別 SRT を残さない。
     write_xml(telops, out / f"{name}.xml", name, style, colors)
     msgs.append(f"{name}.xml（V2〜V{max([t['track'] for t in telops] + [2])}）")
     print(f"書き出し先 {out}: " + "、".join(msgs))
