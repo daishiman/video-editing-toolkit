@@ -65,9 +65,16 @@ find_brew() {
 }
 
 need_terminal() {  # パスワードを聞く処理は、人が見ているターミナルでしか進められない
+  dependency=$1
+  shift
   if [ ! -t 0 ]; then
-    die "ここから先は $1 のためにパスワードの入力が要ります。ターミナルで次を実行してください:
-  sh $HERE/bootstrap.sh"
+    say "ここから先は $dependency のためにパスワードの入力が要ります。Mac または Linux のターミナルで次を実行してください。"
+    printf 'sh'
+    for arg in "$HERE/bootstrap.sh" "$@"; do
+      printf " '%s'" "$(printf '%s' "$arg" | sed "s/'/'\\\\''/g")"
+    done
+    printf '\n'
+    exit 1
   fi
 }
 
@@ -86,7 +93,7 @@ add_brew_to_profile() {  # 次に開くターミナルでも brew が使える�
 install_brew() {
   say "Homebrew が見つかりません。公式のインストーラー（https://brew.sh）で入れます。"
   say "途中で Mac のログインパスワードを聞かれます（管理者のアカウントが必要です）。数分かかります。"
-  need_terminal "Homebrew の導入"
+  need_terminal "Homebrew の導入" "$@"
   has curl || die "curl が見つかりません。https://brew.sh の手順で Homebrew を入れてから、もう一度実行してください。"
   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
   BREW=$(find_brew) || die "Homebrew を入れられませんでした。表示を見て、https://brew.sh の手順で入れてください。"
@@ -103,12 +110,12 @@ install_python() {
       ;;
     Linux)
       if has apt-get; then
-        need_terminal "apt-get（sudo）"
+        need_terminal "apt-get（sudo）" "$@"
         say "実行: $SUDO apt-get install -y python3 python3-venv python3-pip"
         $SUDO apt-get update
         $SUDO apt-get install -y python3 python3-venv python3-pip
       elif has dnf; then
-        need_terminal "dnf（sudo）"
+        need_terminal "dnf（sudo）" "$@"
         say "実行: $SUDO dnf install -y python3 python3-pip"
         $SUDO dnf install -y python3 python3-pip
       else
@@ -128,7 +135,7 @@ if [ "$OS" = Darwin ]; then
     has brew || PATH="$PATH:$(dirname -- "$BREW")"
   elif [ "$MODE" = --install ]; then
     if ! find_python >/dev/null || ! has ffmpeg || ! has whisper-cli; then
-      install_brew
+      install_brew "$@"
     fi
   fi
 fi
@@ -138,7 +145,7 @@ if ! PY=$(find_python); then
   if [ "$MODE" = --check ]; then
     die "Python $MIN_MAJOR.$MIN_MINOR 以上が見つかりません。--check を外して実行すると入れます。"
   fi
-  install_python
+  install_python "$@"
   PY=$(find_python) || die "入れた Python が見つかりません。ターミナルを開き直して、もう一度実行してください。"
 fi
 say "使う Python: $PY"

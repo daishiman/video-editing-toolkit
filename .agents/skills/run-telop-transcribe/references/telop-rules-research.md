@@ -41,4 +41,4 @@ YouTube のトーク動画は放送字幕より速く、1 枚に入れる字も�
 - 国語研 日本語話し言葉コーパス（CSJ）の転記基準: https://clrd.ninjal.ac.jp/csj/manu-f/transcription.pdf
 - W3C 日本語組版処理の要件（JLREQ）: https://www.w3.org/TR/jlreq/
 - 字幕の改行位置の研究（映像情報メディア学会 2001）: https://www.jstage.jst.go.jp/article/itetr/25.35/0/25.35_1/_pdf
-- BudouX（日本語の改行位置の推定）: https://github.com/google/budoux
+- 自動2行の文節候補には BudouX 0.10.5 の日本語モデルを使用。Copyright 2021 Google LLC。 [BudouX](https://github.com/google/budoux)・[Apache-2.0](../assets/budoux/LICENSE.md)

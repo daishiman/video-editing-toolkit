@@ -3,7 +3,7 @@
   "roles": {"main": "kobayashi", "sub": "staff"},
   "speakers": {
     "kobayashi": {"name": "小林大祐", "role": "演者", "style": "A01_Kobayashi_dialogue", "track": 2, "srt_suffix": "kobayashi"},
-    "staff": {"name": "合いの手（画面外のカメラマン）", "role": "質問・相槌・扉絵の章題の読み上げ", "style": "Z01_staff", "track": 3, "srt_suffix": "staff"},
+    "staff": {"name": "合いの手（画面外のカメラマン）", "output_label": "スタッフ", "role": "質問・相槌・扉絵の章題の読み上げ", "style": "Z01_staff", "track": 3, "srt_suffix": "staff"},
     "unknown": {"name": "未判定", "role": "校正の段で文脈から決める", "style": "A01_Kobayashi_dialogue", "track": 2, "srt_suffix": "kobayashi"}
   },
   "detection": {

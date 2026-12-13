@@ -3,11 +3,16 @@
 
 使い方:
   python3 learn.py observe --dir DIR                   校正の直し（draft.tsv → edits.tsv を当てた本文）を学ぶ。finish の最後に自動で呼ばれる
-  python3 learn.py observe --dir DIR --fixed 直した版   人が直した版（完成テロップ.txt・SRT・XML・TSV）との差を学ぶ
+  python3 learn.py observe --dir DIR --fixed 発話校正版 人が直した発話の本文（TXT・SRT・XML・TSV）との差を学ぶ
+  python3 learn.py observe --dir DIR --video 案件ID      別素材でも同じ案件なら、観測明細を保って1案件として数える
   python3 learn.py observe ... --keep                  基準にするサンプル用。この回で学んだ形とカット・言い換えを、古くなっても捨てない
   python3 learn.py term 渡辺 [--yomi わたなべ]          表記を登録する。次の回から、異体字と読みが同じ書き方をそろえる
   python3 learn.py find 語                             その語にかかわる直しを引く（表記・異体字・読みのどれでも）
-  python3 learn.py list                                一覧（knowledge.md と同じ）
+  python3 learn.py list                                概要（knowledge.md と同じ）
+  python3 learn.py list --state review                  状態を指定して台帳を確認する
+  python3 learn.py list --videos                        観測ID・素材・案件IDを確認する
+  python3 learn.py list --write                         台帳から概要だけを書き直す
+  python3 learn.py group --video 案件ID v1 v5          過去の観測明細を保ち、同じ案件として集計する
   python3 learn.py set L0003 off|review|auto|clear     人が決める。clear で自動の判定に戻す
 
 置き場所（rules_lib.knowledge_dir。既定はスキルの knowledge/。TELOP_KNOWLEDGE_DIR か --knowledge で変えられる）:
@@ -16,15 +21,15 @@
   candidates.jsonl   観察中の候補と、直されなかっただけの off（1 行 1 件）。古い 1 回きりの候補は捨て、件数に上限がある（config の store）
   rewrites.jsonl     長い差（カット・言い換え）を 1 か所 1 行で。テロップにするときの編集の記録（ルールにはしない。find で引ける）
   rules/learned.csv  learning.json から作るルール。prepare と finish はこれだけを読む（JSON は開かない）
-  knowledge.md       人が読む一覧（誤差・変換の内訳・効いている直し）
+  knowledge.md       人が読む概要（直近の観測・よく使う直し）。詳細は list --state / find
 
 速さのための約束:
-  - 学ぶのはその 1 本だけ。同じ動画の同じ出どころの観測を差し替え、変更がなければ指紋で見分けて飛ばす。
+  - 学ぶのはその 1 本だけ。同じ素材の同じ出どころの観測を差し替え、変更がなければ指紋で見分けて飛ばす。
   - 既にある直しは、その回の本文に出てくる形だけを数える（全件の比べ直しはしない）。
   - 実行時に読むのは rules/learned.csv だけ。LLM は台帳を読まない（当たった候補だけが review.md に出る）。
 
 学び方:
-  1. 直す前と直した後を文字でそろえ（空白・｜・@話者 は除く）、短い差（max_change_chars 字以下）を拾う。長い差は言い換えかカット。
+  1. 直す前と直した後を文字でそろえ（空白・↵・｜・@話者 は除く）、短い差（max_change_chars 字以下）を拾う。長い差は言い換えかカット。
   2. 差の前後に文脈を 0〜3 字足し、その回の中で「この形が出たら必ずこう直した」になる最短の形を選ぶ。
   3. 差を種類に分けて数える（表記・異体字・言い回し・数字・削除・挿入・記号）。直された字の割合を誤差として残す。
   4. 回数から状態を決める（config/learn-settings.json）。observation → review（LLM に候補）→ auto（自動）。直されない・戻されたものは off。
@@ -41,18 +46,23 @@ import difflib
 import hashlib
 import io
 import json
-import os
 import re
 import sys
 import tempfile
 import unicodedata
+from collections import Counter
 from contextlib import contextmanager
+from heapq import nlargest, nsmallest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import rules_lib as rl  # noqa: E402
 import yomi  # noqa: E402
+from transcript_source import (  # noqa: E402
+    check_work_source, name_key, path_id, path_key, read_proofread_record, read_work_transcript, recorded_path,
+    same_source, source_path, source_range, work_transcript_path,
+)
 
 CFG = json.loads((HERE.parent / "config" / "learn-settings.json").read_text(encoding="utf-8"))
 CSV_FIELDS = ["id", "from", "to", "match", "mode", "scope", "note", "source"]
@@ -69,8 +79,8 @@ OUTPUTS = ("learning.json", "candidates.jsonl", "rewrites.jsonl", "knowledge.md"
 
 
 def plain(text: str) -> str:
-    """比べる形。｜・@話者・空白を除く。"""
-    return "".join(t for _, t in rl.split_parts(text, "")).replace(" ", "").replace("　", "")
+    """比べる形。↵・｜・@話者・空白を除く。"""
+    return "".join(t for _, t in rl.split_parts(text, "")).replace(rl.LINE_BREAK, "").replace(" ", "").replace("　", "")
 
 
 def trivial(s: str) -> bool:
@@ -254,16 +264,7 @@ def publish_pending(kdir: Path) -> None:
 def knowledge_lock(kdir: Path):
     """止まったプロセスのロックは OS が解放する。排他中に保留中の世代を復旧する。"""
     kdir.mkdir(parents=True, exist_ok=True)
-    with (kdir / ".learn.lock").open("a+b") as fp:
-        if os.name == "nt":
-            import msvcrt
-
-            fp.seek(0)
-            msvcrt.locking(fp.fileno(), msvcrt.LK_LOCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(fp, fcntl.LOCK_EX)
+    with rl.file_lock(kdir / ".learn.lock"):
         publish_pending(kdir)
         yield
 
@@ -454,7 +455,7 @@ def _one_line(v) -> str:
     return json.dumps(v, ensure_ascii=False, separators=(",", ":"))
 
 
-def save(kdir: Path, st: dict) -> dict[str, int]:
+def save(kdir: Path, st: dict, *, prune: bool = True) -> dict[str, int]:
     """状態を決め直して節に分け、learning.json・candidates.jsonl・rules/learned.csv・knowledge.md を書く。状態ごとの件数を返す。"""
     vids = st["videos"]
     allx = entries(st)
@@ -468,7 +469,8 @@ def save(kdir: Path, st: dict) -> dict[str, int]:
     st["terms"] = [e for e in live if e["kind"] == "term" or e.get("cat") in TERM_KINDS]
     st["fixes"] = [e for e in live if not (e["kind"] == "term" or e.get("cat") in TERM_KINDS)]
     st["candidates"] = [e for e in allx if e["id"] not in ids]
-    compact(st)
+    if prune:
+        compact(st)
     count = {s: sum(e["status"] == s for e in entries(st)) for s in STATES}
     st.update(format=FORMAT, updated=dt.date.today().isoformat(), counts=count)
     (kdir / "rules").mkdir(parents=True, exist_ok=True)
@@ -509,30 +511,37 @@ def _table(rows: list[dict], vids: dict, top: int | None = None) -> list[str]:
     return out
 
 
+def cell(value: str, limit: int) -> str:
+    text = " ".join(value.split()).replace("|", "｜")
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def recent_videos(videos: dict, count: int) -> list[str]:
+    return nlargest(count, videos, key=lambda v: (videos[v].get("date", ""), seq(v)))
+
+
 def report(st: dict) -> str:
-    vids, n = st["videos"], st["counts"]
-    rank = {s: k for k, s in enumerate(STATES)}
-    key = lambda e: (rank[e["status"]], -summary(e, vids)[0])  # noqa: E731
-    cats: dict[str, int] = {}
-    for e in st["terms"] + st["fixes"]:
-        if e["status"] != "off":
-            cats[e.get("cat", "")] = cats.get(e.get("cat", ""), 0) + 1
-    top = CFG["report_top"]
-    out = ["# ナレッジ（learn.py が作成。手で直さない。決めるときは learn.py set / term）", "",
-           f"auto {n['auto']}（自動で当てる）・review {n['review']}（LLM に候補として出す）・off {n['off']}（外した）・"
-           f"観察中 {n['observation']}（candidates.jsonl。捨てた候補 {st.get('pruned', 0)}）。引くときは `learn.py find 語`。", "",
-           "効いている直しの種類: " + ("・".join(f"{k} {c}" for k, c in sorted(cats.items(), key=lambda x: -x[1])) or "まだ無い"), "",
-           "## 誤差（直す前の文字起こしと、直した後の差）", "",
-           "直された字＝短い差（max_change_chars 字以下）の字数。カット・言い換え＝長い差で消えた字。完成テロップとの差には編集のカットが入る。", "",
-           "| 学んだもの | 出どころ | 日付 | 字数 | 直された字 | カット・言い換え | 変換の内訳（か所） |", "|---|---|---|---|---|---|---|"]
-    for v in vids.values():
-        kinds = "・".join(f"{k} {c}" for k, c in sorted(v.get("kinds", {}).items(), key=lambda x: -x[1]))
-        out.append(f"| {v['name']} | {v['src']} | {v['date']} | {v.get('chars', 0)} | {v.get('diff_rate', 0):.1%} "
-                   f"| {v.get('cut_rate', 0):.1%} | {kinds} |")
-    out += ["", f"## 表記（用語・人名・異体字。似た書き方にも当てる。上位 {top} 件）", "", *_table(sorted(st["terms"], key=key), vids, top),
-            "", f"## 言い回し・数字・削除・挿入（上位 {top} 件）", "", *_table(sorted(st["fixes"], key=key), vids, top),
-            "", f"## 長い差（カット・言い換え。編集の判断なのでルールにはしない。全 {len(st['rewrites'])} か所は rewrites.jsonl、長い順に {top} 件）", "",
-            *_rewrite_table(sorted(st["rewrites"], key=lambda r: -max(len(r["b"]), len(r["a"])))[:top], vids)]
+    vids = st["videos"]
+    rules = entries(st)
+    counts = Counter(e["status"] for e in rules)
+    limits = CFG["summary"]
+    out = ["# ナレッジの概要", "",
+           f"自動 {counts['auto']} 件・校正候補 {counts['review']} 件・無効 {counts['off']} 件・観察中 {counts['observation']} 件。",
+           f"観測 {len(vids)} 件・保管中の長い差 {len(st['rewrites'])} 件。詳細は `learn.py find 語` または `learn.py list --state review`。",
+           "", f"## 最近の観測（最大 {limits['recent_observations']} 件）", "",
+           "| 案件 | 出どころ | 日付 | 短い修正 | カット・言い換え |", "|---|---|---|---:|---:|"]
+    for key in recent_videos(vids, limits["recent_observations"]):
+        v = vids[key]
+        out.append(f"| {cell(v['name'], 48)} | {v['src']} | {v['date']} | {v.get('diff_rate', 0):.1%} "
+                   f"| {v.get('cut_rate', 0):.1%} |")
+    out += ["", f"## よく使う直し（自動・校正候補から各 {limits['rules_per_state']} 件まで）", "",
+            "| ID | 状態 | 直す前 → 直した後 | 直した回数 |", "|---|---|---|---:|"]
+    for state, label in (("auto", "自動"), ("review", "校正候補")):
+        ranked = ((totals(e, vids)[0], e) for e in rules if e["status"] == state)
+        for done, e in nsmallest(limits["rules_per_state"], ranked, key=lambda item: (-item[0], item[1]["id"])):
+            before = cell(e["from"], 24) or "（登録）"
+            after = cell(e["to"], 24) or "（消す）"
+            out.append(f"| {e['id']} | {label} | {before} → {after} | {done} |")
     return "\n".join(out) + "\n"
 
 
@@ -551,7 +560,7 @@ def rows_of(path: Path) -> dict[str, dict]:
 
 
 def read_fixed(path: Path) -> str:
-    """人が直した版を 1 本の文字列にする。"""
+    """人が直した発話本文を 1 本の文字列にする。"""
     from telop_files import has_txt_timestamps, read_cues, read_text
 
     suffix = path.suffix.lower()
@@ -564,34 +573,58 @@ def read_fixed(path: Path) -> str:
     return "".join(plain(line) for cue in read_cues(path, skip_headings=True) for line in cue.lines)
 
 
-def video_identity(d: Path) -> tuple[str, str]:
-    pj = d / "proofread.json"
-    if pj.exists():
-        src = json.loads(pj.read_text(encoding="utf-8")).get("source") or {}
-        if p := (src.get("path") if isinstance(src, dict) else src):
-            path = Path(p)
-            start = float(src.get("start") or 0) if isinstance(src, dict) else 0.0
-            duration = src.get("duration") if isinstance(src, dict) else None
-            identity = _one_line([os.path.normcase(str(path.resolve())), start, float(duration) if duration else None])
-            key = hashlib.sha256(identity.encode()).hexdigest()
-            return f"media:{key}", f"{path.parent.name}/{path.name}"
+def video_identity(d: Path, videos: dict) -> tuple[str, str, set[str]]:
+    if work_transcript_path(d).is_file():
+        src = read_work_transcript(d).get("source")
+    else:
+        src = read_proofread_record(d).get("source")
+        check_work_source(d, recorded_path(src))
+    if original := recorded_path(src):
+        path = source_path(original)
+        start, duration = source_range(src)
+
+        def key_of(value: Path) -> str:
+            identity = _one_line([path_key(value), start, duration])
+            return "media:" + hashlib.sha256(identity.encode()).hexdigest()
+
+        name = f"{path.parent.name}/{path.name}"
+        key = key_of(path)
+        aliases = {key_of(original)}
+        # 旧形式の表示名から綴りを復元でき、同じ実ファイルを指す場合だけ旧キーも使う。
+        if sys.platform == "darwin":
+            old_names = {v.get("name", "") for v in videos.values()}
+            for old_name in old_names - {name}:
+                if name_key(old_name) == name_key(name):
+                    previous = path.parent.parent / old_name
+                    if same_source(previous, path):
+                        aliases.add(key_of(previous))
+        return key, name, aliases - {key}
     resolved = d.resolve()
-    key = hashlib.sha256(os.path.normcase(str(resolved)).encode()).hexdigest()
-    return f"dir:{key}", resolved.name
+    return f"dir:{path_id(resolved)}", resolved.name, set()
 
 
-def observation_ids(videos: dict, identity: str, name: str, explicit: str | None) -> tuple[str, list[str]]:
-    """同じ素材の標準実行と動画ID付きの手動実行を、共通の動画IDで集計する。"""
-    key = f"video:{explicit}" if explicit else identity
-    media = identity.startswith("media:")
-    if media and not explicit:
-        known = {r["key"] for r in videos.values() if r.get("media") == identity and r.get("key", "").startswith("video:")}
-        if len(known) == 1:
-            key = known.pop()
-    legacy_names = {name, explicit} if media or not explicit else {explicit}
-    matches = [v for v, record in videos.items()
-               if record.get("key") == key or (media and record.get("key") == identity)
-               or (not record.get("key") and record["name"] in legacy_names)]
+def observation_ids(videos: dict, identity: str, name: str, explicit: str | None,
+                    aliases: set[str] | None = None) -> tuple[str, list[str]]:
+    """案件の集計キーと、今回の素材に対応する観測だけを返す。"""
+    legacy_names = {name, explicit} if identity.startswith("media:") or not explicit else {explicit}
+    identities = {identity, *(aliases or ())}
+    matches = []
+    groups = set()
+    for vid, record in videos.items():
+        key = record.get("key") or ""
+        material = record.get("media")
+        if (
+            key in identities or material in identities
+            or (not key and record["name"] in legacy_names)
+            or (key.startswith("video:") and not material and record["name"] == name)
+        ):
+            matches.append(vid)
+            if key.startswith("video:"):
+                groups.add(key)
+    key = f"video:{explicit}" if explicit else min(groups, default=identity)
+    if groups - {key}:
+        raise ValueError(f"{name} は別の案件IDで登録されています。登録済みの案件IDを指定してください。"
+                         f"（{'、'.join(sorted(group.removeprefix('video:') for group in groups))}）")
     return key, matches
 
 
@@ -642,7 +675,9 @@ def new_entry(st: dict, f: str, t: str, kind: str, cat: str, ex: str, vid: str) 
 
 def observe(a: argparse.Namespace, kdir: Path) -> int:
     source = a.source or ("human" if a.fixed else "llm")
-    identity, default_name = video_identity(a.dir)
+    st = load(kdir)
+    vids = st["videos"]
+    identity, default_name, aliases = video_identity(a.dir, vids)
     name = a.video or default_name
     pairs = build_pairs(a.dir, a.fixed)
     if not pairs or not any(p.b for p in pairs):
@@ -650,24 +685,22 @@ def observe(a: argparse.Namespace, kdir: Path) -> int:
     if a.fixed and not any(p.a for p in pairs):
         sys.exit(f"{a.fixed} に比較できる本文がありません")
     digest = hashlib.sha1("\n".join(p.b + "\t" + p.a for p in pairs).encode()).hexdigest()[:16]
-    st = load(kdir)
-    vids = st["videos"]
-    key, matching = observation_ids(vids, identity, default_name, a.video)
+    key, matching = observation_ids(vids, identity, default_name, a.video, aliases)
     vid = max((v for v in matching if vids[v]["src"] == source), key=seq, default=None)
     changed_key = False
     for v in matching:
         record = vids[v]
-        if record.get("key") != key:
-            if identity.startswith("media:") and (record.get("key") == identity or record["name"] == default_name):
-                record["media"] = identity
+        material = identity if key != identity else None
+        if record.get("key") != key or record.get("media") != material:
             record["key"] = key
+            if material:
+                record["media"] = material
+            else:
+                record.pop("media", None)
             changed_key = True
-    if vid and key != identity and identity.startswith("media:") and vids[vid].get("media") != identity:
-        vids[vid]["media"] = identity
-        changed_key = True
     if vid and vids[vid].get("hash") == digest and not a.force and (not a.keep or vids[vid].get("keep")):
         if changed_key:
-            save(kdir, st)
+            save(kdir, st, prune=False)
         print(f"学んだ直し: {name}（{source}）は前と同じ入力なので飛ばしました（{kdir / 'knowledge.md'}）")
         return 0
     if any(any(seq(e.get("v")) <= seq(v) < min((seq(n) for n in e["n"]), default=float("inf"))
@@ -714,8 +747,8 @@ def observe(a: argparse.Namespace, kdir: Path) -> int:
         elif not e.get("past"):
             e.pop("last", None)
     keep = a.keep or vids.get(vid, {}).get("keep")
-    vids[vid] = {"name": name, "key": key, "src": source, "date": dt.date.today().isoformat(), "hash": digest,
-                 **({"media": identity} if key != identity and identity.startswith("media:") else {}),
+    vids[vid] = {"name": default_name, "key": key, "src": source, "date": dt.date.today().isoformat(), "hash": digest,
+                 **({"media": identity} if key != identity else {}),
                  **({"keep": 1} if keep else {}), **profile(pairs)}
     st["rewrites"] = [r for r in st["rewrites"] if r["v"] != vid] + long_diffs(pairs, vid)
     count = save(kdir, st)
@@ -764,10 +797,33 @@ def find_rewrites(st: dict, q: str) -> list[dict]:
     return [r for r in st["rewrites"] if q in r["b"] or q in r["a"] or qk in yomi.itaiji_key(r["b"] + "\t" + r["a"])]
 
 
+def group_observations(a: argparse.Namespace, kdir: Path, st: dict) -> int:
+    vids = st["videos"]
+    selected = dict.fromkeys(a.ids)
+    if missing := selected.keys() - vids.keys():
+        raise ValueError(f"観測IDが見つかりません。{'、'.join(sorted(missing))}")
+    key = f"video:{a.video}"
+    for vid in selected:
+        current = vids[vid].get("key") or ""
+        if current.startswith("video:") and current != key:
+            raise ValueError(f"{vid} は案件ID {current.removeprefix('video:')} に登録されています。")
+    for vid in selected:
+        record = vids[vid]
+        current = record.get("key") or ""
+        if current.startswith(("media:", "dir:")):
+            record["media"] = current
+        record["key"] = key
+    save(kdir, st, prune=False)
+    print(f"案件ID {a.video} で {'、'.join(selected)} を集計します。観測明細は保持しました。")
+    return 0
+
+
 def run_command(a: argparse.Namespace, kdir: Path) -> int:
     if a.cmd == "observe":
         return observe(a, kdir)
     st = load(kdir)
+    if a.cmd == "group":
+        return group_observations(a, kdir, st)
     if a.cmd == "term":
         e = add_term(st, a.word, yomi.norm(a.yomi))
         save(kdir, st)
@@ -798,7 +854,36 @@ def run_command(a: argparse.Namespace, kdir: Path) -> int:
         how = "自動の判定に戻した" if a.state == "clear" else "人が決めたもの"
         print(f"{e['id']} {e['from'] or '（登録）'} → {e['to']} を {e['status']} にしました（{how}。次の回の prepare から効く）")
         return 0
-    print(report(st) if entries(st) else f"まだ何も学んでいません（{kdir}）")
+    if a.state:
+        rows = sorted((e for e in entries(st) if e.get("status") == a.state),
+                      key=lambda e: int(e["id"][1:]))
+        selected = rows[a.offset:a.offset + a.limit]
+        print(f"{a.state} {len(rows)} 件（このページ {len(selected)} 件、開始位置 {a.offset}）")
+        if selected:
+            print("\n".join(_table(selected, st["videos"])))
+        return 0
+    if a.videos:
+        videos = st["videos"]
+        selected = recent_videos(videos, a.offset + a.limit)[a.offset:]
+        print(f"観測 {len(videos)} 件（このページ {len(selected)} 件、開始位置 {a.offset}）")
+        if selected:
+            print("\n| 観測ID | 素材 | 案件ID | 出どころ | 日付 | 字数 | 短い修正 | カット・言い換え | 変換の内訳 |"
+                  "\n|---|---|---|---|---|---:|---:|---:|---|")
+        for key in selected:
+            v = videos[key]
+            kinds = "・".join(f"{kind} {n}" for kind, n in sorted(v.get("kinds", {}).items(), key=lambda item: -item[1]))
+            group = v.get("key") or ""
+            project = group.removeprefix("video:") if group.startswith("video:") else "—"
+            print(f"| {key} | {cell(v['name'], 100)} | {cell(project, 100)} | {v['src']} | {v['date']} | {v.get('chars', 0)} "
+                  f"| {v.get('diff_rate', 0):.1%} | {v.get('cut_rate', 0):.1%} | {kinds} |")
+        return 0
+    overview = report(st)
+    if a.write:
+        with tempfile.TemporaryDirectory(prefix=".learn-report-", dir=kdir) as temp:
+            staged = Path(temp) / "knowledge.md"
+            staged.write_text(overview, encoding="utf-8")
+            staged.replace(kdir / staged.name)
+    print(overview, end="")
     return 0
 
 
@@ -808,9 +893,9 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     o = sub.add_parser("observe", help="直した差分を学ぶ")
     o.add_argument("--dir", type=Path, required=True, help="作業フォルダ（draft.tsv がある所）")
-    o.add_argument("--fixed", type=Path, help="人が直した版（完成テロップ.txt・SRT・XML・TSV）")
+    o.add_argument("--fixed", type=Path, help="人が校正した発話本文（TXT・SRT・XML・TSV）。装飾や編集カットを含む完成見本は比較用")
     o.add_argument("--source", choices=["llm", "human"], help="出どころ（既定: --fixed があれば human、無ければ llm）")
-    o.add_argument("--video", help="同じ案件を別の素材名で学ぶときも共通で使う動画ID（既定: 素材のパスと範囲）")
+    o.add_argument("--video", help="同じ案件の別素材をまとめて集計する案件ID（既定: 登録済みの案件ID、または素材のパスと範囲）")
     o.add_argument("--force", action="store_true", help="前と同じ入力でも学び直す")
     o.add_argument("--keep", action="store_true", help="この回で学んだ形と長い差を、古くなっても捨てない（基準にするサンプル用）")
     t = sub.add_parser("term", help="表記を登録する（異体字と読みが同じ書き方をそろえる）")
@@ -818,11 +903,26 @@ def main() -> int:
     t.add_argument("--yomi", default="", help="読み（ひらがな）。辞書の読みと違う人名などに")
     f = sub.add_parser("find", help="語にかかわる直しを引く")
     f.add_argument("word")
-    sub.add_parser("list", help="一覧を表示する")
+    listing = sub.add_parser("list", help="概要または状態別の台帳を表示する")
+    mode = listing.add_mutually_exclusive_group()
+    mode.add_argument("--state", choices=STATES, help="状態で絞った詳細")
+    mode.add_argument("--videos", action="store_true", help="案件ごとの観測と変換の内訳を表示する")
+    mode.add_argument("--write", action="store_true", help="knowledge.md の概要だけを更新する")
+    listing.add_argument("--limit", type=int, default=40, help="詳細の1ページあたりの件数")
+    listing.add_argument("--offset", type=int, default=0, help="詳細で先頭から飛ばす件数")
+    grouping = sub.add_parser("group", help="既存の観測明細を保ち、同じ案件として集計する")
+    grouping.add_argument("--video", required=True, help="共通の案件ID")
+    grouping.add_argument("ids", nargs="+", help="list --videos に出る観測ID（v1 など）")
     s = sub.add_parser("set", help="人が状態を決める")
     s.add_argument("id")
     s.add_argument("state", choices=[*MANUAL, "clear"])
     a = ap.parse_args()
+    if a.cmd in {"observe", "group"} and a.video is not None:
+        a.video = a.video.strip()
+        if not a.video:
+            ap.error("--video は空でない案件IDを指定してください")
+    if a.cmd == "list" and (a.limit < 1 or a.offset < 0):
+        ap.error("--limit は1以上、--offset は0以上を指定してください")
     kdir = a.knowledge or rl.knowledge_dir()
     try:
         with knowledge_lock(kdir):

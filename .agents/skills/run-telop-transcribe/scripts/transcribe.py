@@ -34,6 +34,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import deque
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -47,6 +48,7 @@ LOW_P = 0.50  # これ未満の確信度のトークンを「聞き直し候補�
 # Vrew の全文と比べた実測（10・11）: 0.40 は聞き違いの 2〜5% しか拾えない。0.50 で拾える数が約 2 倍になり、当たりの割合（46〜56%）は落ちない
 SENT_SPLIT = re.compile(r"(?<=[。？?！!])")  # 1区間に文が複数あるときの切れ目
 WORD = re.compile(r"[^\s。、？?！!「」]")
+PROGRESS = re.compile(r"\bprogress\s*=\s*(\d+)%")
 VAD_GAP = 0.3  # 区間の頭と終わりで時刻の差がこれより開いていたら、区間の中で無音が抜かれている
 # whisper.cpp の --vad の既定値（whisper_vad: 区間の後ろに重ねる長さと、区間の間に入れる無音の長さ）
 VAD_OVERLAP, VAD_SILENCE = 0.10, 0.10
@@ -73,7 +75,7 @@ def build_commands(a: argparse.Namespace, out: Path) -> tuple[list[str], list[st
     if a.duration:
         ff += ["-t", str(a.duration)]
     ff += ["-i", str(a.input), "-vn", "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav)]
-    return ff, whisper_cmd(a, wav, out / "whisper", vad=not a.no_vad)
+    return ff, [*whisper_cmd(a, wav, out / "whisper", vad=not a.no_vad), "-pp"]
 
 
 def whisper_cmd(a: argparse.Namespace, wav: Path, of: Path, vad: bool) -> list[str]:
@@ -104,6 +106,23 @@ def build_prompt(extra: Path | None, no_glossary: bool, rules_dir: Path = RULES_
         return ""
     prompt = CONFIG.get("prompt_lead", "") + "、".join(terms)
     return prompt[:PROMPT_MAX]
+
+
+def run_whisper(command: list[str]) -> int:
+    """認識器が計測した進捗を表示し、失敗時に診断の末尾を残す。"""
+    diagnostics = deque(maxlen=20)
+    with subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                          text=True, errors="replace") as process:
+        assert process.stderr is not None
+        for line in process.stderr:
+            if match := PROGRESS.search(line):
+                print(f"音声認識　{match[1]}%", flush=True)
+            else:
+                diagnostics.append(line)
+        status = process.wait()
+    if status:
+        print("".join(diagnostics)[-2000:], file=sys.stderr)
+    return status
 
 
 def is_special(tok: dict) -> bool:
@@ -426,10 +445,9 @@ def main() -> int:
         print(f"入力が見つかりません: {a.input}", file=sys.stderr)
         return 2
     subprocess.run(ff, check=True)
-    r = subprocess.run(wc, capture_output=True, text=True, errors="replace")
-    if r.returncode != 0:
-        print(r.stderr[-2000:], file=sys.stderr)
-        return r.returncode
+    print(f"音声認識を開始　対象 {fmt(wav_seconds(a.out_dir / 'audio_16k.wav'))}、モデル {a.model}", flush=True)
+    if status := run_whisper(wc):
+        return status
     for old in ("vad_segments.json", "refill/index.json"):  # 前の実行の結果を使わない
         (a.out_dir / old).unlink(missing_ok=True)
     return write_outputs(a, refill=True)
@@ -437,12 +455,13 @@ def main() -> int:
 
 def write_outputs(a: argparse.Namespace, refill: bool = False) -> int:
     wav = a.out_dir / "audio_16k.wav"
+    audio_duration = wav_seconds(wav) if wav.is_file() else None
     vmap = None if a.no_vad else VadMap.load(a.out_dir, wav)
     if not a.no_vad and not vmap:
         print(f"注意: {CONFIG['engine']['vad_tool']} が見つからないので、時刻は音の大きさから推定し、聞き漏れは探しません", file=sys.stderr)
     base = parse_whisper(a.out_dir / "whisper.json", a.start, vmap, wav, vad=not a.no_vad)
-    if refill and vmap:
-        gaps = find_gaps(base, vmap.speech, a.start, wav_seconds(wav))
+    if refill and vmap and audio_duration is not None:
+        gaps = find_gaps(base, vmap.speech, a.start, audio_duration)
         if gaps:
             print(f"聞き漏れの候補 {len(gaps)} か所（" + "、".join(f"{fmt(g0 + a.start)}〜{g1 - g0:.1f}秒" for g0, g1 in gaps)
                   + "）を起こし直します")
@@ -451,7 +470,8 @@ def write_outputs(a: argparse.Namespace, refill: bool = False) -> int:
     segments = split_sentences(sorted(base + added, key=lambda s: s["start"]))
     flag_repeats(segments)
     result = {
-        "source": {"path": str(a.input.resolve()), "start": a.start, "duration": a.duration or None},
+        "source": {"path": str(a.input.resolve()), "start": a.start, "duration": a.duration or None,
+                   "audio_duration_sec": audio_duration},
         "engine": {"name": CONFIG["engine"]["name"], "model": a.model, "vad": not a.no_vad,
                    "prompt": build_prompt(a.prompt_file, a.no_glossary, a.rules_dir)},
         "time_base": "入力ファイルの先頭を 0 秒とする",

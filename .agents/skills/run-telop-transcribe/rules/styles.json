@@ -4,13 +4,16 @@
   "xml_text": {
     "font": "Hiragino Sans W7",
     "size_px_1080": 64,
+    "box_width_ratio": 0.65,
+    "box_height_ratio": 0.20,
+    "line_height_em": 1.2,
     "size_note": "Text ジェネレーターの fontsize は 1080p の px × 486 / 1080 で指定する（参考実装の実測）",
     "alignment": "center",
     "center_px": [960, 960]
   },
   "kinds": {
-    "dialogue_main": {"style": "A01_Kobayashi_dialogue", "speaker": "kobayashi", "track": 2, "xml_color": [255, 255, 255, 255], "seen_09": "白文字に紺の縁。241 行"},
-    "dialogue_sub": {"style": "Z01_staff", "speaker": "staff", "track": 3, "xml_color": [255, 255, 200, 120], "seen_09": "白文字にオレンジの縁。質問・相槌"},
+    "dialogue_main": {"speaker": "kobayashi", "xml_color": [255, 255, 255, 255], "seen_09": "白文字に紺の縁。241 行"},
+    "dialogue_sub": {"speaker": "staff", "xml_color": [255, 255, 200, 120], "seen_09": "白文字にオレンジの縁。質問・相槌"},
     "emphasis": {"style": "B02_emphasis〜B05_emphasis / A08_emphasis_glow など", "speaker": "kobayashi", "track": null, "xml_color": null, "seen_09": "赤黄のポップ 21 行、紫の明朝 8 行。編集者が演出として選ぶ（自動では付けない）"},
     "door": {"style": "C01_door", "track": null, "seen_09": "章題。台本の見出し通りに表記する（要件 PDF）。自動では作らない"},
     "header": {"style": "A01_Header", "track": null, "seen_09": "画面上部の見出し。扉絵と同じ表記。自動では作らない"}

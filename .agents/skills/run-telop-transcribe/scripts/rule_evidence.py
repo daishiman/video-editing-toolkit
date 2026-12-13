@@ -8,7 +8,7 @@
 
 完成テロップがある案件（<案件>/<案件>_完成テロップ.txt）だけを数える。
 編集者がいつも消している語は auto に、残している語は review / protect にする判断材料にする。
-見出し（表示が 20 秒を超える行）と冒頭のハイライト（15 秒より前）は数えない。
+装飾候補の分類と枚番号は compare_final.py と共通。実際の発話を残す場合は --keep-cue、別の装飾を外す場合は --exclude-cue を案件ID:枚番号で指定する。
 
 印:
   auto→残る      auto なのに完成版で半分以上残っている（auto にすると編集者の判断とずれる）
@@ -18,27 +18,27 @@
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rules_lib as rl  # noqa: E402
+from telop_files import channel_kinds, read_cues, select_cue_kinds  # noqa: E402
 
-TS = re.compile(r"^\[(\d+):(\d+\.\d+) - (\d+):(\d+\.\d+)\] (.*)$")
+def final_lines(path: Path, keep: set[int], exclude: set[int]) -> list[str]:
+    cues = read_cues(path)
+    kinds = select_cue_kinds(channel_kinds(cues), keep, exclude)
+    return [" ".join(cue.lines) for cue, kind in zip(cues, kinds) if kind == "dialogue"]
 
 
-def final_lines(path: Path) -> list[str]:
-    out = []
-    for line in path.read_text(encoding="utf-8-sig").splitlines():
-        m = TS.match(line)
-        if not m:
-            continue
-        s, e = int(m[1]) * 60 + float(m[2]), int(m[3]) * 60 + float(m[4])
-        if e - s > 20 or s < 15:
-            continue
-        out.append(m[5])
-    return out
+def cue_overrides(values: list[str]) -> dict[str, set[int]]:
+    result: dict[str, set[int]] = {}
+    for value in values:
+        case, sep, number = value.partition(":")
+        if not case or not sep or not number.isdecimal():
+            raise ValueError(f"案件ID:枚番号 の形式で指定してください。{value}")
+        result.setdefault(case, set()).add(int(number))
+    return result
 
 
 def vrew_lines(path: Path) -> list[str]:
@@ -53,13 +53,23 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("data", type=Path)
     ap.add_argument("--md", type=Path, help="結果を Markdown の表で書く")
+    ap.add_argument("--keep-cue", action="append", default=[], help="完成側の枚を発話に戻す（例 09:3）")
+    ap.add_argument("--exclude-cue", action="append", default=[], help="完成側の枚を明示的に除外する（例 09:3）")
     a = ap.parse_args()
 
     cases = []
-    for d in sorted(p for p in a.data.iterdir() if p.is_dir()):
-        tel = d / f"{d.name}_完成テロップ.txt"
-        if tel.exists() and (d / "Main_cam.txt").exists():
-            cases.append((d.name[:2], vrew_lines(d / "Main_cam.txt"), final_lines(tel)))
+    try:
+        keep, exclude = cue_overrides(a.keep_cue), cue_overrides(a.exclude_cue)
+        for d in sorted(p for p in a.data.iterdir() if p.is_dir()):
+            tel = d / f"{d.name}_完成テロップ.txt"
+            if tel.exists() and (d / "Main_cam.txt").exists():
+                case = d.name[:2]
+                cases.append((case, vrew_lines(d / "Main_cam.txt"),
+                              final_lines(tel, keep.pop(case, set()), exclude.pop(case, set()))))
+        if keep or exclude:
+            raise ValueError(f"対象のサンプルがありません。{'、'.join(sorted(keep.keys() | exclude.keys()))}")
+    except (ValueError, OSError) as e:
+        ap.error(str(e))
     rules = [r for r in rl.load_rules() if r.rx is not None]
     head = "| id | mode | from | " + " | ".join(f"{c} 前→後" for c, _, _ in cases) + " | 合計 前→後 | 印 |"
     rows = [head, "|" + "---|" * (head.count("|") - 1)]

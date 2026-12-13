@@ -1,6 +1,6 @@
 {
-  "$comment": "ゲスト回の例。XML ではゲストを V4 に置き、薄い水色で見分ける。Premiere のマスタースタイル名はテンプレートに合わせて直す。",
+  "$comment": "ゲスト回の XML では薄い水色を使う。トラックと Premiere のスタイル名は speakers.json で指定する。",
   "kinds": {
-    "dialogue_guest": {"style": "A02_guest_dialogue", "speaker": "guest", "track": 4, "xml_color": [255, 200, 230, 255], "seen_09": "09〜11 には無い（例）"}
+    "dialogue_guest": {"speaker": "guest", "xml_color": [255, 200, 230, 255]}
   }
 }

@@ -1,6 +1,6 @@
 # 1 段ずつの手順と、つまずきやすい点
 
-SKILL.md の「いつもの流れ」（prepare → 校正 → finish）が止まったときに読む。いつもの流れでは読まなくてよい。
+[通常の実行](../SKILL.md#実行) で止まった工程を調べるときや、個別に試すときに使う。
 スクリプトはワークツリーの最上位から呼ぶ。`S=.agents/skills/run-telop-transcribe/scripts`。どのスクリプトも `--help` で詳細が出る。
 
 ## 1. 環境を確かめる
@@ -10,12 +10,13 @@ sh $S/bootstrap.sh --check --with-speakers   # Windows: powershell -ExecutionPol
 ```
 
 - exit 0 なら次へ。撮影素材が無く話者分けをしない回は `--with-speakers` を外す（numpy が無くても通る）。
-- exit 1 なら不足した項目を確認し、[初回の準備](../README.md#初回の準備)の手順をパソコンのターミナルで実行する。
+- exit 1 なら不足した項目を確認し、[初回の準備](../README.md#初回の準備)に沿ってアプリのAIに導入を依頼する。
 - 「手順書の python3 は ○○ に読み替えて」と出たら、以降の `python3` をその Python に置き換える。
 
-## 2. 素材と作業フォルダを決める
+## 2. 素材と作業フォルダーを決める
 
 - 文字起こしの入力は、編集で使う音（Main_cam や書き出した音声）。テロップの時刻はこの音に合わせる。
+- 以下の `DIR` はスキルの作業フォルダーを指す。既定の場所は [出力契約](../SKILL.md#出力契約) を参照する。
 - 話者を分けるには、L/R に別々のマイクが入った**撮影素材**（カメラの元ファイル）を `--reference` に渡す。
   Main_cam は左右が同じ音なので、それ自体では話者を分けられない。
 - 台本や企画書があれば、固有名詞（人名・地名・会社名・専門用語）を拾って `DIR/terms.txt` に書く。
@@ -57,13 +58,11 @@ python3 $S/apply_rules.py DIR/transcript.json
 - auto のルールを当てた `DIR/draft.tsv`（列は `id`、`speaker`、`text`。スクリプトが読む）と、
   校正の作業表 `DIR/review.md`（全行の本文と、行ごとの確認すること）、時刻を持つ `DIR/proofread.json` ができる。
 - `DIR/edits.tsv` か `DIR/proofread.tsv` が既にあると exit 2 で止まる（校正の結果を守るため）。
-- `rules/` → 学んだ直し → `DIR/override/` の順で重ねる。下書きで使った規則を `DIR/rules_snapshot/` に保存し、finish でも使う。
-  `rules/` だけで当てたいときは `--rules-dir .agents/skills/run-telop-transcribe/rules`。
+- 下書きで使った規則は `DIR/rules_snapshot/` に保存され、後続の工程でも使う。規則の重ね方、個別実行時の優先順位、規則の更新は [案件ごとの設定](per-video.md) を参照する。
 
 ## 6. LLM が校正する
 
-SKILL.md の「校正」と references/proofread-guide.md のとおり。読むのは `DIR/project.md` と `DIR/review.md` だけで、
-直す行だけを `DIR/edits.tsv` に `id<タブ>直した本文` で書く。
+作業表 `DIR/review.md` から校正する。必要な資料と本文の書き方は [校正](../SKILL.md#校正)、判断例は [校正の判断例](proofread-guide.md) を参照する。
 
 ## 7. 校正を監査する
 
@@ -78,7 +77,7 @@ python3 $S/check_proofread.py DIR
   表示された id の行だけ edits.tsv で直す。
 - 注意（保護語が減った、大きく変わった、unknown のまま、確信度の低い文字を書き換えた）は直さずに報告へ回す。
   「大きく変わった」は要約していないかの目安。「確信度の低い文字を書き換えた」は推測で直していないかの目安。
-- 聞き取りに自信がない行を `DIR/listen.md` に時刻つきで書く（書き換えた行が先頭）。人が聞き直すときに使う。
+- 聞き直し一覧 `DIR/listen.md` に、任意の `聞き直しメモ.md`、当事者・数値などを変更した箇所、確信度が低い行をまとめる。
 
 ## 8. テロップに組む
 
@@ -86,12 +85,17 @@ python3 $S/check_proofread.py DIR
 python3 $S/compose_telops.py DIR
 ```
 
-- 1行 16 字目安（最大 19）、2行まで、表示 0.6 秒以上の規則で組み、`DIR/telops.json` と `telops.txt` を作る。
-- 印 `long`（長すぎる）・`fast`（速すぎて読めない）・`wide`（はみ出す）は NG ではない。直しに戻らず、そのまま人に見てもらう。
-  （人から頼まれたときだけ、edits.tsv のその行に `｜` を足して分ける。）
+- `styles.json` の表示ボックスと文字サイズから、1行の字数と1枚の行数を計算する。既定は 1920×1080、ボックス 1248×216 px、文字サイズ 64 px で、全角換算で1行19字・1枚2行まで。1行16字と表示時間0.6秒を読みやすさの目安にする。計算結果は確認結果に出る。[画面や文字サイズを変える回](per-video.md#テロップの形が違う回縦型のショートなど)
+- 自動組版では、校正の空白・文節・発話の間を使って行を分ける。同じ枚の行数に収まらない場合は、意味の切れ目を優先して次の枚に送る。上限を超える分割不能な語には幅の注意を付ける。校正の `↵` は同じ枚の改行、`｜` は次の枚にする。
+- 短い表示、開始フレームの調整、長さ・速さ・幅の注意は最終の [確認結果](../SKILL.md#出力契約) にまとめる。語を残したまま素材の終端に収められない場合は、該当IDを表示して止める。
+  原因が意味の切れ目なら該当行の `｜`・`↵` を調整できる。文字時刻が同じ位置に集中していれば、素材の該当区間を確認する。
 - 校正の前に形だけ見たいときは `--draft`（draft.tsv で組む）。
+- **組版参照。** 同じ素材の `Main_cam.txt` や、確認済みの表示のまとまりがある場合は、作業先の `組版参照.txt` にUTF-8で1枚の候補を1行ずつ置く。確認済みの枚内改行は行の途中に `↵` を1個書く。本文が対応し、話者、禁則、幅、表示時間を保てる箇所に切れ目だけを反映する。校正表の明示指定を優先する。
+- 自動組版には同梱の文節モデルを使う。参照ファイルの有無にかかわらず組版を実行できる。
+- 表示改行を確認した発話用SRTがある場合は、作業先に `改行参照.srt` として置く。対応する発話の前後が一致したところで、既に決まった字幕の内側に改行だけを反映する。参照の時刻は使わず、校正表と `組版参照.txt` の明示改行を優先する。
+- 同じ組版を再現するときは、素材と文字時刻、`edits.tsv`、`rules_snapshot/` と、使用した参照ファイルを同じ版で残して `finish` する。参照ファイルの採用枚数とSHA-256は確認結果に出る。
 
-## 9. 書き出す
+## 9. 検査用に書き出す
 
 ```bash
 python3 $S/export_telops.py DIR [--name 名前] [--offset-sec 秒] [--encoding utf-8|utf-8-bom|utf-16]
@@ -104,11 +108,13 @@ python3 $S/export_telops.py DIR [--name 名前] [--offset-sec 秒] [--encoding u
 ## 10. 書き出しを検査する
 
 ```bash
-python3 $S/check_output.py DIR/export --telops DIR/telops.json --rules-dir DIR/rules_snapshot
+python3 $S/check_output.py DIR/export --telops DIR/telops.json
 ```
 
 「結果: OK」でファイル構造と、全員分・話者別の SRT と XML の整合を確認できる。注意は報告に添える。
 `--name` や `--offset-sec` を付けて書き出した場合は、同じ引数を検査にも渡す。
+`--telops` を指定した場合はそのファイルの親フォルダーを、指定しない場合は `DIR/export` の親フォルダーを作業先として規則を探す。
+`pipeline.py finish --dir DIR` は、検査に続けて [出力契約](../SKILL.md#出力契約) に従ってファイルを配置する。
 
 ## 11. Premiere に読み込む
 
@@ -120,24 +126,33 @@ finish の最後に校正の変更を学ぶ。人が直した版を登録する�
 
 ## 保守と検証
 
-1. 作業を `work/` の検証用フォルダーに分ける。基準の 09・10・11 を同じ入力条件で通し、`finish --no-learn` で書き出す。評価時に完成版由来の学習結果を除外する場合は、専用の空の `TELOP_KNOWLEDGE_DIR` を指定する。
-2. `compare_final.py` で生成結果と同じ案件の完成テロップを比較する。本文の一致、テロップの切れ目・改行、未分類の長い差を読む。完成版のハイライト、見出し、カットに起因する差は、音声と編集内容で確かめる。
-3. 案件固有の差は `DIR/override/` に置く。人が確認した表記・言い回しは [ナレッジ](knowledge.md) へ登録する。共通規則にする根拠があれば、付録・要件PDFの [対応表](source-prompt.md) と照らし、該当する `rules/` の行を更新する。既存行と同じ条件を持つルールは統合する。`rule_evidence.py` は3本の完成版で語が残った例と消えた例を確認する補助に使える。
-4. `validate_rules.py` を通し、既存の `transcript.json` に変更を当てる。`finish --refresh-rules --no-learn` で下書きとルールのスナップショットを作り直し、既存の `edits.tsv` を当てる。変更後の `review.md` を確認し、3本の出力検査と比較をもう一度行う。
+スキルを変更したら、次の回帰検査で校正・組版・両形式・公開の境界を一度に確認する。仮の入力を使うので動画やモデルを用意する必要はない。
+
+ `python3 "$S/check_workflow.py"`
+
+本文や組版に影響する変更では、次の手順を使って同じ入力条件で比べる。
+
+1. 変更の影響が出る素材や校正データを選び、検証専用の作業先を `finish --dir DIR --no-learn --no-publish` で指定する。共通の組版規則は 09・10・11 のような複数の完成例で差を測れる。完成版由来の学習結果を除く評価では、下書きの生成前に専用の空の `TELOP_KNOWLEDGE_DIR` を指定する。
+   - 校正を独立に繰り返す検証では、試行ごとに空の作業先と学習先を用意し、`prepare 素材 --dir DIR` から始める。CLIを比べる場合は別々の tmux セッションで、各試行を履歴なしの会話として起動する。依頼文、素材、話者設定、文字起こしモデル、スキルの版をそろえ、使用モデルと実行ログを試行先に残す。生成側にはその試行の `review.md` と当回の原音・提供資料を渡し、採点用の完成テロップ、対象案件の比較例、過去の校正は全試行の出力確定後に参照する。
+   - 試行間ではまず `draft.tsv` を比べ、必要に応じて `transcript.json` の文字時刻も照合する。次に素材時刻を手がかりに同じ発話を対応づけ、`telops.json` で本文、話者、表示の開始・終了フレーム、枚内改行、枚の切れ目を比べる。
+2. `compare_final.py` で生成結果と同じ案件の完成テロップを比較する。入力は時刻付き TXT、SRT、対応する xmeml v4 XML。チャンネルの完成TXTでは `--channel-final` で装飾候補を発話の集計から外す。分類を修正するにはレポートの完成側の枚番号を使って `--keep-cue 番号` または `--exclude-cue 番号` を指定する。本文、テロップの切れ目と改行、両方の時刻を添えた長い差を読む。完成版のカットや補足は、同じ場面の音声や編集前文字起こしと照らす。
+3. 評価対象に応じて条件をそろえる。完成版に近い本文を評価するときは、完成側と同じ編集段階の音声を使う。組版は同じ本文で比べると、校正による差と区別できる。完成TXTの空白に行内の間と改行が混在する場合は、完成SRT・XMLまたは完成画面の改行を使う。
+4. 案件固有の差は `DIR/override/` に置く。人が確認した表記・言い回しは [ナレッジ](knowledge.md) へ登録する。共通規則にする根拠があれば、付録・要件PDFの [対応表](source-prompt.md) と照らし、該当する `rules/` の行を更新する。既存行と同じ条件を持つルールは統合する。`rule_evidence.py` は3本の完成版で語が残った例と消えた例を確認する補助に使える。
+5. `validate_rules.py` を通し、既存の `transcript.json` に変更を当てる。`finish --refresh-rules --no-learn --no-publish` で下書きとルールのスナップショットを作り直し、既存の `edits.tsv` を当てる。変更後の出力と対象箇所を確かめる。
 
 `DIR` を検証用作業フォルダー、`FIXED` をその案件の完成テロップのパスに設定する。
 
 ```bash
 python3 "$S/validate_rules.py"
-python3 "$S/pipeline.py" finish --dir "$DIR" --refresh-rules --no-learn
-python3 "$S/compare_final.py" "$DIR/telops.txt" "$FIXED" --md "$DIR/compare.md"
+python3 "$S/pipeline.py" finish --dir "$DIR" --refresh-rules --no-learn --no-publish
+python3 "$S/compare_final.py" "$DIR/telops.txt" "$FIXED" --channel-final --md "$DIR/compare.md"
 ```
 
 ## つまずきやすい点
 
 - **python3 が Rosetta で動いている。** この Mac の python3 は miniconda の x86_64。Homebrew は `/opt/homebrew/bin/brew` で直接呼ぶ。
   whisper-cli は arm64 版が入っていて、python から呼ぶぶんには問題ない。
-- **ネットワーク。** Antigravity のサンドボックスでは使えない。`--install` とモデルの取得はターミナルで行う。
+- **ネットワーク。** アプリ内の実行環境で依存関係やモデルを取得できない場合は、[初回の準備](../README.md#初回の準備)に沿って、パソコン側のターミナルで実行するコマンドをAIに確認する。
 - **スキルが自分で入れたものは `~/.telop-skill/` にある。** pip を拒む Python（Homebrew・Debian）のときの numpy は `venv/`、
   Windows と Linux の whisper-cli は `tools/`。どのスクリプトも自動でここを探す（scripts/envpaths.py）。
   Windows と Linux の自動導入は、手元の Mac では実機で確かめていない。初回は表示をよく見る。
@@ -145,8 +160,7 @@ python3 "$S/compare_final.py" "$DIR/telops.txt" "$FIXED" --md "$DIR/compare.md"
   インタビュー役が長く話す回だけは結果を見て確かめる。
 - **用語集の過学習。** 初期プロンプトに入れた語が、言っていない所に出てくることがある。terms.txt は絞る。
   プロンプトを入れると句読点が付き、区間が長くなる（スクリプトが文末で分け直している）。
-- **直すのは edits.tsv。** proofread.tsv は finish のたびに edits.tsv から作り直される。人が直すときも edits.tsv に書く。
-  edits.tsv を消すと校正が消える。apply_rules と prepare は、edits.tsv があると止まる。
+- **直すのは edits.tsv。** finish は edits.tsv があれば proofread.tsv を作り直す。人が直すときも edits.tsv に書き、後で下書きへ当て直せるように保管する。apply_rules と prepare は校正済みの作業先を保護する。
 - **合いの手の取りこぼし。** whisper は短い相槌（「恐ろしいですね」など）を拾わないことがある。完成版と比べて足りなければ、
   人が Premiere で足す。
 - **テロップが語の途中で切れる・早く出る。** whisper-vad-speech-segments が無いと、音量から推定する代わりの方法で時刻を戻す。

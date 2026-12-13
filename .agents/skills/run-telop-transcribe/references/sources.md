@@ -6,13 +6,14 @@
 |---|---|---|
 | 文字起こし用プロンプト（PDF の付録） | `文字起こし用のサンプルデータ/共通資料/文字起こし用プロンプト（PDF付録）.txt` | [校正の対応表と全文](source-prompt.md) |
 | 動画編集要件 PDF（10 ページ） | `文字起こし用のサンプルデータ/共通資料/不動産アニキの非常識な投資学 動画編集要件.pdf` | [ページ別の対応表](source-prompt.md#動画編集要件-pdf-との対応) |
+| 手順書 | 共通資料の `手順.md` | 案件の編集手順 |
 | 09・10・11 の完成テロップ | サンプル各案件の `*_完成テロップ.txt` | 本文・区切り・表示の実測と比較 |
 | 09 の完成動画 | 同じフォルダの `25320不実家_藤原拓也_装飾あり.mp4` | テロップの色と話者の対応、時刻の基準 |
 | Vrew の文字起こし | 各案件の `Main_cam.txt` | 削り方の実測（Vrew → 完成テロップ）、CER の比較 |
 | 撮影素材 | 09 `A057C005`、10 `A057C089`、11 `C0143` | L/R の話者分けの実測 |
 | Premiere のテンプレート | `文字起こし用のサンプルデータ/共通資料/新プロマネテンプレ.prproj` | マスタースタイル名（A01_Kobayashi_dialogue / Z01_staff）、トラック構成 |
 
-新しい案件は、リポジトリ直下の `docs/video-editing-routine.md` に従って置く。原本は `private/<案件ID>/`、作業は `work/<案件ID>/telop/`、確定版は `deliverables/<案件ID>/`。
+新しい案件の原本は、リポジトリの `docs/video-editing-routine.md` に従って管理する。スキルの作業先と検査済みテロップの配置は [出力契約](../SKILL.md#出力契約) を参照する。
 
 ## 文字起こし
 
@@ -39,8 +40,8 @@
 
 ## 設計の規約
 
-- harness-creator 1.4.71: ref-claude-code-skill-spec、ref-cross-platform-runtime、ref-skill-naming-convention、ref-skill-design-rubric、run-skill-create
-  （名前は run- の接頭辞を付けた kebab-case、description は日本語でトリガーちょうど 2 つ、本文は 300 行以内、Python は標準ライブラリのみ）
+- 手順は依存関係のある処理に絞る。認識器の進捗と、発話・候補・偏りのある文字時刻を表示し、追加の確認は案件に応じて選べるようにする。機械で判定できる出力の整合は仕上げ時に検査する。[Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/)
+- 初期設計で参照した harness-creator 1.4.71 の資料は `ref-claude-code-skill-spec`、`ref-cross-platform-runtime`、`ref-skill-naming-convention`、`ref-skill-design-rubric`、`run-skill-create`。
 
 ## Premiere の読み込みとテロップのルール（2026-12 に調べた）
 

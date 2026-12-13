@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rules_lib as rl  # noqa: E402
+from layout_settings import KINSOKU_KEYS, load_layout  # noqa: E402
 
 
 def main() -> int:
@@ -71,12 +72,14 @@ def main() -> int:
     for role, sid in sp["roles"].items():
         if sid not in sp["speakers"]:
             errs.append(f"speakers.json roles.{role}={sid} が speakers にない")
-    lay = json.loads((a.rules_dir / "layout.json").read_text(encoding="utf-8"))
-    if not lay["line_chars_max"] <= lay["line_chars_hard_max"]:
-        errs.append("layout.json line_chars_max > line_chars_hard_max")
+    lay = {}
+    try:
+        lay = load_layout(a.rules_dir)
+    except (OSError, ValueError, KeyError) as exc:
+        errs.append(str(exc))
     kin = lay.get("kinsoku", {})
-    for k in ("no_line_start", "no_line_end", "inseparable", "number_chars", "number_prefix", "number_units"):
-        if not isinstance(kin.get(k), str):
+    for k in KINSOKU_KEYS:
+        if lay and not isinstance(kin.get(k), str):
             errs.append(f"layout.json kinsoku.{k} がない（compose_telops.py の can_break が読む文字列）")
     if both := set(kin.get("no_line_start", "")) & set(kin.get("no_line_end", "")):
         errs.append(f"layout.json kinsoku の行頭禁則と行末禁則の両方にある文字: {''.join(sorted(both))}")
