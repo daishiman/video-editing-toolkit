@@ -2,8 +2,8 @@
 """telops.json を Premiere Pro で読み込める SRT と XML（FCP7 xmeml v4）に書き出す。
 
 使い方:
-  python3 export_telops.py work/<案件ID>/telop                       # 名前は素材のファイル名から付ける
-  python3 export_telops.py work/<案件ID>/telop --name 25320_telop --offset-sec 0
+  python3 export_telops.py DIR                       # 名前は素材のファイル名から付ける
+  python3 export_telops.py DIR --name 25320_telop --offset-sec 0
 
 書き出すもの（DIR/export/ の中）:
   <name>.srt             全員分（確かめる用）
@@ -20,25 +20,23 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-HERE = Path(__file__).resolve().parent
-RULES = HERE.parent / "rules"
+from rules_lib import saved_rules
+from telop_files import (FPS, FPS_DENOMINATOR, FPS_NUMERATOR, TIMEBASE, XML_NTSC,
+                         check_export_directory, check_generated_file, output_name,
+                         validate_frame_rate, xml_display_text)
 
 
 ENCODINGS = {"utf-8": "utf-8", "utf-8-bom": "utf-8-sig", "utf-16": "utf-16"}  # utf-16 は BOM 付きになる
 
 
-def output_name(data: dict) -> str:
-    return f"{Path((data.get('source') or {}).get('path') or 'telop').stem}_telop"
-
-
-def srt_time(frame: int, num: int = 1001, den: int = 30000) -> str:
+def srt_time(frame: int, num: int = FPS_DENOMINATOR, den: int = FPS_NUMERATOR) -> str:
     """フレーム番号を SRT の時刻にする。ミリ秒は切り上げ（1 フレーム目は 33.37ms → 034）。"""
-    ms = math.ceil(frame * num * 1000 / den - 1e-9)
+    ms = (frame * num * 1000 + den - 1) // den
     h, ms = divmod(ms, 3_600_000)
     m, ms = divmod(ms, 60_000)
     s, ms = divmod(ms, 1000)
@@ -53,10 +51,10 @@ def write_srt(telops: list[dict], path: Path, encoding: str) -> int:
 
 
 def esc(s: str) -> str:
-    return s.replace("&", "＆").replace("<", "&lt;").replace(">", "&gt;")
+    return xml_display_text(s).replace("<", "&lt;").replace(">", "&gt;")
 
 
-RATE = "<rate><timebase>30</timebase><ntsc>TRUE</ntsc></rate>"
+RATE = f"<rate><timebase>{TIMEBASE}</timebase><ntsc>{XML_NTSC}</ntsc></rate>"
 
 
 def text_item(n: int, t: dict, style: dict, color: list[int]) -> str:
@@ -144,6 +142,16 @@ def write_xml(telops: list[dict], path: Path, name: str, style: dict, colors: di
     ET.parse(path)  # 壊れた XML を書いていないか確かめる
 
 
+def track_colors(style: dict, speakers: dict) -> dict[int, list[int]]:
+    colors = {}
+    for kind in style["kinds"].values():
+        # 旧スナップショットにはトラックを直接指定した色もある。
+        track = speakers.get(kind.get("speaker"), {}).get("track", kind.get("track"))
+        if track and kind.get("xml_color"):
+            colors[track] = kind["xml_color"]
+    return colors
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dir", type=Path, help="telops.json があるフォルダ")
@@ -152,7 +160,7 @@ def main() -> int:
     ap.add_argument("--encoding", choices=list(ENCODINGS), default="utf-8",
                     help="SRT の文字コード。既定は BOM なし UTF-8。Premiere で化けたら utf-8-bom、それでも化けたら utf-16")
     ap.add_argument("--bom", action="store_true", help="--encoding utf-8-bom と同じ（前の版との互換）")
-    ap.add_argument("--rules-dir", type=Path, default=RULES)
+    ap.add_argument("--rules-dir", type=Path, help="使用する規則（既定: DIR/rules_snapshot があれば使う）")
     a = ap.parse_args()
     enc = "utf-8-bom" if a.bom else a.encoding
     if a.name is not None and (not a.name.strip() or a.name in {".", ".."} or any(c in a.name for c in "/\\:\x00")):
@@ -162,35 +170,56 @@ def main() -> int:
     if not src.exists():
         print(f"{src} がありません。先に compose_telops.py を実行してください。", file=sys.stderr)
         return 2
-    data = json.loads(src.read_text(encoding="utf-8"))
+    rules = a.rules_dir or saved_rules(a.dir)
+    try:
+        data = json.loads(src.read_text(encoding="utf-8"))
+        validate_frame_rate(data.get("fps"))
+        style = json.loads((rules / "styles.json").read_text(encoding="utf-8"))
+        speakers = json.loads((rules / "speakers.json").read_text(encoding="utf-8"))["speakers"]
+        shift = round(a.offset_sec * FPS)
+    except (OSError, ValueError, KeyError, OverflowError) as exc:
+        print(f"書き出しエラー {exc}", file=sys.stderr)
+        return 2
     telops = data["telops"]
-    style = json.loads((a.rules_dir / "styles.json").read_text(encoding="utf-8"))
-    speakers = json.loads((a.rules_dir / "speakers.json").read_text(encoding="utf-8"))["speakers"]
-    fps = data["fps"]["value"]
-    shift = round(a.offset_sec * fps)
     if any(t["start_frame"] + shift < 0 for t in telops):
         print("--offset-sec を適用するとテロップの開始時刻が負になります。", file=sys.stderr)
         return 2
     for t in telops:
         t["start_frame"] += shift
         t["end_frame"] += shift
-    colors = {k["track"]: k["xml_color"] for k in style["kinds"].values() if k.get("track") and k.get("xml_color")}
+    colors = track_colors(style, speakers)
     name = a.name or output_name(data)
     out = a.dir / "export"
-    out.mkdir(exist_ok=True)
-
-    n_all = write_srt(telops, out / f"{name}.srt", enc)
-    msgs = [f"{name}.srt（{n_all} 枚）"]
-    for suffix in dict.fromkeys(s["srt_suffix"] for s in speakers.values()):
-        part = [t for t in telops if speakers.get(t["speaker"], speakers["unknown"])["srt_suffix"] == suffix]
-        path = out / f"{name}_{suffix}.srt"
-        if part:
-            n = write_srt(part, path, enc)
-            msgs.append(f"{path.name}（{n} 枚）")
-        else:
-            path.unlink(missing_ok=True)  # 同名で書き出し直したときに、以前の話者別 SRT を残さない。
-    write_xml(telops, out / f"{name}.xml", name, style, colors)
-    msgs.append(f"{name}.xml（V2〜V{max([t['track'] for t in telops] + [2])}）")
+    parts = {suffix: [] for suffix in dict.fromkeys(s["srt_suffix"] for s in speakers.values())}
+    for telop in telops:
+        suffix = speakers.get(telop["speaker"], speakers["unknown"])["srt_suffix"]
+        parts[suffix].append(telop)
+    srts = {f"{name}.srt": telops, **{f"{name}_{suffix}.srt": items for suffix, items in parts.items()}}
+    xml = f"{name}.xml"
+    try:
+        check_export_directory(out)
+        for filename in (*srts, xml):
+            if any(char in filename for char in "/\\:\x00"):
+                raise ValueError(f"書き出し名にパスは使えません。{filename}")
+            check_generated_file(out / filename)
+        out.mkdir(exist_ok=True)
+        with TemporaryDirectory(prefix=".テロップ_", dir=out) as directory:
+            staged = Path(directory)
+            msgs = []
+            for filename, items in srts.items():
+                if items or filename == f"{name}.srt":
+                    n = write_srt(items, staged / filename, enc)
+                    msgs.append(f"{filename}（{n} 枚）")
+            write_xml(telops, staged / xml, name, style, colors)
+            msgs.append(f"{xml}（V2〜V{max([t['track'] for t in telops] + [2])}）")
+            for filename in (*srts, xml):
+                if (staged / filename).exists():
+                    (staged / filename).replace(out / filename)
+                else:
+                    (out / filename).unlink(missing_ok=True)
+    except (OSError, ValueError, ET.ParseError) as exc:
+        print(f"書き出しエラー {exc}", file=sys.stderr)
+        return 2
     print(f"書き出し先 {out}: " + "、".join(msgs))
     return 0
 

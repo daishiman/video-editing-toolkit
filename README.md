@@ -6,7 +6,9 @@
 
 ## テロップ作成スキル
 
-Antigravity・Claude Code・Codex・Grok Build などで、動画から Premiere Pro 用の SRT と XML を作れます。AIにセットアップを頼むときは、次の導入手順を渡し、利用環境を指定してください。Claude Desktop・Cowork・Claude.ai 用の登録ZIPを作る手順も載せています。[テロップ作成スキルの導入](.agents/skills/run-telop-transcribe/README.md)
+動画から Premiere Pro 用の SRT と XML を作れます。AIにセットアップを頼むときは、導入手順を渡して利用環境を指定してください。[テロップ作成スキルの導入](.agents/skills/run-telop-transcribe/README.md)
+
+導入済みの場合は [実行手順](.agents/skills/run-telop-transcribe/SKILL.md#実行) を参照してください。作業データと検査済みファイルの保存先は [出力契約](.agents/skills/run-telop-transcribe/SKILL.md#出力契約) にあります。方式の選定理由や検証資料は [設計の記録](docs/transcription-skill-spec.md) にまとめています。
 
 ## 文字起こし用のサンプルデータ
 

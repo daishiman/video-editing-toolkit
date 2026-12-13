@@ -9,19 +9,43 @@
 from __future__ import annotations
 
 import csv
+import difflib
 import json
 import os
 import re
 import unicodedata
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
 RULES_DIR = Path(__file__).resolve().parents[1] / "rules"
+RULES_SNAPSHOT = "rules_snapshot"
 MODES = {"auto", "review", "protect"}
 SCOPES = {"any", "mid", "end"}
 MATCHES = {"literal", "regex", "func", "yomi", "yomi-near"}
 YOMI = {"yomi", "yomi-near"}
 END_TAIL = re.compile(r"[？！ ]*$")
+LINE_BREAK = "↵"
+MEANING_TERMS = re.compile(
+    r"(?:売り?|買い?|貸し?|借り?)主|(?:月|年)末|期限|"
+    r"[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?(?:万|億|兆)?(?:円|年[末目]?|月末?|日|棟|度|%|万|億|兆)"
+)
+
+
+@contextmanager
+def file_lock(path: Path):
+    """同じファイルを操作するプロセスを順番に実行する。終了時は OS がロックを解放する。"""
+    with path.open("a+b") as fp:
+        if os.name == "nt":
+            import msvcrt
+
+            fp.seek(0)
+            msvcrt.locking(fp.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fp, fcntl.LOCK_EX)
+        yield
 
 
 @dataclass
@@ -129,6 +153,7 @@ def _merge_rows(base: list[dict], over: list[dict], fields: list[str]) -> tuple[
             out[pos[k]] = None if _is_off(r) else r
         elif not _is_off(r):
             notes.append(f"{k} を足した")
+            pos[k] = len(out)
             out.append(r)
     return [r for r in out if r is not None], notes
 
@@ -237,6 +262,12 @@ def load_index(rules_dir: Path = RULES_DIR) -> dict:
     return json.loads((rules_dir / "index.json").read_text(encoding="utf-8"))
 
 
+def saved_rules(work_dir: Path) -> Path:
+    """下書きと同じ規則を使い、旧版の作業先では既定規則を使う。"""
+    snapshot = work_dir / RULES_SNAPSHOT
+    return snapshot if snapshot.is_dir() else RULES_DIR
+
+
 def load_rules(rules_dir: Path = RULES_DIR) -> list[Rule]:
     """index.json の apply_order の順にルールを並べて返す（この順で当てる）。"""
     idx = load_index(rules_dir)
@@ -257,16 +288,21 @@ def load_rules(rules_dir: Path = RULES_DIR) -> list[Rule]:
     return rules
 
 
+def _auto_steps(text: str, rules: list[Rule]):
+    for rule in rules:
+        if rule.mode != "auto":
+            continue
+        new = rule.apply(text)
+        if new != text:
+            yield rule, text, new
+            text = new
+
+
 def apply_auto(text: str, rules: list[Rule]) -> tuple[str, list[str]]:
     """auto のルールを順に当てる。変えた本文と、効いたルールの id を返す。"""
     hit = []
-    for r in rules:
-        if r.mode != "auto":
-            continue
-        new = r.apply(text)
-        if new != text:
-            hit.append(r.id)
-            text = new
+    for rule, _, text in _auto_steps(text, rules):
+        hit.append(rule.id)
     return text, hit
 
 
@@ -302,10 +338,109 @@ def protect_counts(text: str, rules: list[Rule]) -> dict[str, int]:
     return {r.id: len(r.finditer(text)) for r in rules if r.mode == "protect"}
 
 
+def meaning_terms(text: str) -> list[str]:
+    """確信度にかかわらず、意味への影響を確認する語を拾う。表記違いはそろえる。"""
+    text = unicodedata.normalize("NFKC", text)
+    return [re.sub(r"([売買貸借])[りいし](?=主)", r"\1", term.replace(",", ""))
+            for term in MEANING_TERMS.findall(text)]
+
+
 # ---- draft.tsv / proofread.tsv の読み書き（apply_rules.py・check_proofread.py・compose_telops.py が使う） ----
 TSV_HEADER = ["id", "speaker", "text"]
+CARD_BREAKS = ("｜", "|")
 PART_SEP = re.compile(r"[｜|]")  # 1行を複数のテロップに分ける印
 SPEAKER_TAG = re.compile(r"^@([A-Za-z0-9_]+)\s*")  # 部分の先頭に書く話者（@staff 本文）
+
+
+@dataclass(frozen=True)
+class ProofPart:
+    speaker: str
+    lines: tuple[str, ...]
+
+    @property
+    def text(self) -> str:
+        return "".join(self.lines)
+
+
+@dataclass(frozen=True)
+class ProofText:
+    parts: tuple[ProofPart, ...]
+    break_before: bool
+    break_after: bool
+    errors: tuple[str, ...]
+
+    def render(self, speaker: str) -> str:
+        parts = []
+        for part in self.parts:
+            body = LINE_BREAK.join(part.lines)
+            parts.append(body if part.speaker == speaker else f"@{part.speaker} {body}")
+        return ("｜" if self.break_before else "") + "｜".join(parts) + ("｜" if self.break_after else "")
+
+
+def take_speaker(text: str, default: str) -> tuple[str, str]:
+    match = SPEAKER_TAG.match(text)
+    return (match[1], text[match.end():]) if match else (default, text)
+
+
+def parse_proofread(text: str, speaker: str) -> ProofText:
+    parts, errors = [], []
+    text = text.strip()
+    for raw in PART_SEP.split(text):
+        if not (raw := raw.strip()):
+            continue
+        part_speaker, body = take_speaker(raw, speaker)
+        if not body:
+            errors.append(f"話者タグ {raw} の後に本文が必要です")
+            continue
+        lines = tuple(body.split(LINE_BREAK))
+        if len(lines) > 2 or any(not line.strip() for line in lines):
+            errors.append("↵ は1枚に1個まで。前後それぞれに本文が必要です")
+        if any(SPEAKER_TAG.match(line.lstrip()) for line in lines):
+            errors.append("話者タグは本文の頭か ｜ の直後に書いてください")
+        parts.append(ProofPart(part_speaker, lines))
+    if not parts and not errors and text:
+        errors.append("｜だけの行です。表示する本文も書いてください")
+    return ProofText(tuple(parts), text.startswith(CARD_BREAKS), text.endswith(CARD_BREAKS), tuple(errors))
+
+
+def _move_line_break(cut: int, rule: Rule, before: str, after: str) -> int | None:
+    if rule.func == "digits_halfwidth":
+        return cut  # 各全角数字を対応する半角数字に置き換えるため、位置は変わらない。
+    if rule.match == "func":
+        replacements = [(0, before, after)]
+    else:
+        replacements = [(m.start(), m.group(), m.expand(rule.to)) for m in rule.finditer(before)]
+    shift = 0
+    for start, old, new in replacements:
+        changes = difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes()
+        for op, left, right, new_left, new_right in changes:
+            if op == "equal":
+                continue
+            left, right = start + left, start + right
+            if left < cut < right or left == right == cut:
+                return None
+            if right <= cut:
+                shift += (new_right - new_left) - (right - left)
+    return cut + shift
+
+
+def correct_part(part: ProofPart, rules: list[Rule]) -> tuple[ProofPart, list[str]]:
+    """組版記号を除いた本文に auto を当て、位置が確かな改行を戻す。"""
+    if len(part.lines) == 1:
+        text, hits = apply_auto(part.text, rules)
+        return ProofPart(part.speaker, (text,)), hits
+    after, hits = part.text, []
+    cut = len(part.lines[0])
+    for rule, before, after in _auto_steps(after, rules):
+        hits.append(rule.id)
+        moved = _move_line_break(cut, rule, before, after)
+        if moved is None:
+            raise ValueError(f"auto {rule.id} が ↵ の位置に重なります。本文を「{after}」に直し、↵ の位置を指定してください")
+        cut = moved
+    lines = (after[:cut], after[cut:])
+    if any(not line.strip() for line in lines):
+        raise ValueError(f"auto {', '.join(hits)} の適用で ↵ の前後いずれかが空になります。改行の位置を見直してください")
+    return ProofPart(part.speaker, lines), hits
 
 
 def read_tsv(path: Path) -> list[dict]:
@@ -362,22 +497,14 @@ def apply_edits(draft: list[dict], edits: dict[str, str]) -> tuple[list[dict], l
         sp, text = r["speaker"], edits.get(r["id"], r["text"])
         if text == DELETE_MARK:
             text = ""
-        elif m := SPEAKER_TAG.match(text):
-            sp, text = m[1], text[m.end():]
-        elif not text and r["id"] in edits:
-            errors.append(f"edits.tsv の id {r['id']} の本文が空（行ごと消すなら {DELETE_MARK} と書く）")
+        else:
+            sp, text = take_speaker(text, sp)
+            if not text and r["id"] in edits:
+                errors.append(f"edits.tsv の id {r['id']} の本文が空（行ごと消すなら {DELETE_MARK} と書く）")
         out.append({**r, "speaker": sp, "text": text})
     return out, errors
 
 
 def split_parts(text: str, speaker: str) -> list[tuple[str, str]]:
     """「｜」で分けた部分ごとに (話者, 本文) を返す。部分の先頭に @話者 があればその話者にする。"""
-    out = []
-    for part in PART_SEP.split(text):
-        part = part.strip()
-        m = SPEAKER_TAG.match(part)
-        sp = m[1] if m else speaker
-        part = part[m.end():] if m else part
-        if part:
-            out.append((sp, part))
-    return out
+    return [(part.speaker, LINE_BREAK.join(part.lines)) for part in parse_proofread(text, speaker).parts]

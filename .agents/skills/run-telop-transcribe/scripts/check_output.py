@@ -2,7 +2,7 @@
 """SRT と XML の構造、本文、改行、開始・終了時刻、話者のトラックを検査する。
 
 使い方:
-  python3 check_output.py work/<案件ID>/telop/export
+  python3 check_output.py DIR/export
   python3 check_output.py DIR/export --telops DIR/telops.json --offset-sec 0
 """
 from __future__ import annotations
@@ -12,21 +12,17 @@ import json
 import math
 import re
 import sys
-import unicodedata
 from collections import defaultdict
 from collections.abc import Callable
 from itertools import zip_longest
 from pathlib import Path
 
-from export_telops import output_name
-from telop_files import FPS, Cue, read_srt, read_xml
+from layout_settings import load_layout, width
+from rules_lib import RULES_DIR, saved_rules
+from telop_files import (FPS, Cue, output_name, read_srt, read_xml, source_end_frame,
+                         validate_frame_rate, xml_display_text)
 
-RULES = Path(__file__).resolve().parent.parent / "rules"
 FrameItem = tuple[int, int, tuple[str, ...]]
-
-
-def width(text: str) -> float:
-    return sum(1 if unicodedata.east_asian_width(c) in "FWA" else 0.5 for c in text)
 
 
 def load_output(path: Path, reader: Callable[..., list[Cue]], ng: list[str]) -> list[Cue]:
@@ -69,7 +65,7 @@ def frames(cue: Cue) -> FrameItem:
 
 def xml_text(item: FrameItem) -> FrameItem:
     start, end, lines = item
-    return start, end, tuple(line.replace("&", "＆") for line in lines)
+    return start, end, tuple(xml_display_text(line) for line in lines)
 
 
 def compare(label: str, seen: list, expected: list, ng: list[str]) -> None:
@@ -83,7 +79,9 @@ def compare(label: str, seen: list, expected: list, ng: list[str]) -> None:
 
 
 def check(export_dir: Path, data: dict | None, name: str | None, offset: float, rules_dir: Path) -> int:
-    layout = json.loads((rules_dir / "layout.json").read_text(encoding="utf-8"))
+    layout = load_layout(rules_dir)
+    if data is not None:
+        validate_frame_rate(data.get("fps"))
     speakers = json.loads((rules_dir / "speakers.json").read_text(encoding="utf-8"))["speakers"]
     tracks_by_suffix = defaultdict(set)
     for s in speakers.values():
@@ -128,11 +126,15 @@ def check(export_dir: Path, data: dict | None, name: str | None, offset: float, 
                 ng.append(f"{name}_{suffix}.srt {n} 枚目: XML のトラック {track} が話者の指定と一致しません")
 
     if data is not None:
-        shift = round(offset * data["fps"]["value"])
+        shift = round(offset * FPS)
+        last_frame = source_end_frame(data.get("source"))
         expected_whole: list[FrameItem] = []
         expected_parts: dict[str, list[FrameItem]] = defaultdict(list)
         expected_xml = []
         for t in data["telops"]:
+            if last_frame is not None and t["end_frame"] > last_frame:
+                ids = "、".join(t.get("ids", []))
+                ng.append(f"素材の終端を超えています（id {ids}）")
             entry = speakers[t["speaker"]]
             item = t["start_frame"] + shift, t["end_frame"] + shift, tuple(t["lines"])
             expected_whole.append(item)
@@ -159,14 +161,22 @@ def check(export_dir: Path, data: dict | None, name: str | None, offset: float, 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("export_dir", type=Path, help="export_telops.py の書き出し先（DIR/export）")
-    ap.add_argument("--rules-dir", type=Path, default=RULES)
+    ap.add_argument("--rules-dir", type=Path, help="使用する規則（既定: DIR/rules_snapshot があれば使う）")
     ap.add_argument("--name", help="確認するファイル名（拡張子なし）")
     ap.add_argument("--telops", type=Path, help="照合に使う telops.json")
     ap.add_argument("--offset-sec", type=float, default=0.0, help="書き出し時に指定したオフセット")
     a = ap.parse_args()
+    rules = a.rules_dir
+    if rules is None:
+        if a.telops is not None:
+            rules = saved_rules(a.telops.parent)
+        elif a.export_dir.name == "export":
+            rules = saved_rules(a.export_dir.parent)
+        else:
+            rules = RULES_DIR
     try:
         data = json.loads(a.telops.read_text(encoding="utf-8")) if a.telops else None
-        return check(a.export_dir, data, a.name, a.offset_sec, a.rules_dir)
+        return check(a.export_dir, data, a.name, a.offset_sec, rules)
     except (OSError, ValueError, KeyError, TypeError, OverflowError) as e:
         print(f"NG {e}", file=sys.stderr)
         print("結果: NG")

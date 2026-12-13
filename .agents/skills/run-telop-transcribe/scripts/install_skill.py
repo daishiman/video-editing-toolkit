@@ -5,12 +5,17 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import posixpath
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import unquote, urlsplit
 from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
+
+from layout_settings import WRAP_MODEL_FILE
 
 SOURCE = Path(__file__).resolve().parents[1]
 NAME = "run-telop-transcribe"
@@ -20,6 +25,7 @@ ZIP_MARK = b"run-telop-transcribe: install_skill.py"
 PACKAGE_DIRS = {"assets": {".md", ".csv", ".json"}, "config": {".json"},
                 "examples": {".md"}, "references": {".md"}, "rules": {".csv", ".json"},
                 "scripts": {".py", ".ps1", ".sh"}}
+MARKDOWN_LINK = re.compile(r"\[[^\]\n]+\]\((?:<([^>\n]+)>|([^\s)]+))(?:[ \t]+[^)\n]+)?\)")
 
 
 def occupied(path: Path) -> bool:
@@ -183,6 +189,24 @@ def runtime(action: str) -> int:
     return subprocess.run(args, env=env).returncode
 
 
+def check_package_links(files: dict[str, Path]) -> None:
+    """同梱する Markdown の相対リンクが配布先でも参照できることを調べる。"""
+    missing = []
+    for name, file in files.items():
+        if file.suffix != ".md":
+            continue
+        for bracketed, plain in MARKDOWN_LINK.findall(file.read_text(encoding="utf-8")):
+            link = bracketed or plain
+            url = urlsplit(link)
+            if url.scheme or url.netloc or not url.path:
+                continue
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(name), unquote(url.path)))
+            if target not in files:
+                missing.append(f"{name} → {link}")
+    if missing:
+        raise ValueError("配布ファイルに含まれない参照先があります。\n" + "\n".join(missing))
+
+
 def package_files() -> dict[str, Path]:
     files = [SOURCE / "SKILL.md", SOURCE / "README.md"]
     if any(not path.is_file() or path.is_symlink() for path in files):
@@ -194,7 +218,13 @@ def package_files() -> dict[str, Path]:
                     and path.resolve().is_relative_to(base)
                     and not any(part.startswith(".") for part in path.relative_to(base).parts)):
                 files.append(path)
-    return {f"{NAME}/{path.relative_to(SOURCE).as_posix()}": path for path in files}
+    package = {f"{NAME}/{path.relative_to(SOURCE).as_posix()}": path for path in files}
+    for required in (WRAP_MODEL_FILE, WRAP_MODEL_FILE.with_name("LICENSE.md")):
+        relative = required.relative_to(SOURCE).as_posix()
+        if f"{NAME}/{relative}" not in package:
+            raise ValueError(f"同梱に必要なファイルがありません。{relative}")
+    check_package_links(package)
+    return package
 
 
 def claude_package(output: Path, check: bool) -> int:
@@ -258,6 +288,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.check and (missing or needs_manifest):
             pending = missing + ([manifest] if needs_manifest else [])
             raise ValueError("登録が見つかりません。" + "、".join(map(str, pending)))
+        if args.check:
+            package_files()
         if args.setup_runtime and (status := runtime("--install")):
             return status
         for link in missing:

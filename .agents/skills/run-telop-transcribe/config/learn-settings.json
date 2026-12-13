@@ -42,5 +42,10 @@
     "max_candidates": 3000,
     "$comment": "ナレッジを大きくしすぎない設定。観察中の候補は candidates.jsonl に分け、prune_after_videos 本のあいだ直されなかった 1 回きりの候補は捨てる。max_candidates を超えたら、直された回数が少なく古いものから捨てる。残した候補は再学習で差し替えられるように動画ごとの回数を保つ。長い差（rewrites.jsonl。カット・言い換え）は新しい keep_videos 本分だけ残す。observe --keep で学んだ回（基準のサンプル）の候補と長い差は、古くなっても捨てず、max_candidates の件数にも数えない"
   },
+  "summary": {
+    "recent_observations": 8,
+    "rules_per_state": 6,
+    "$comment": "knowledge.md に表示する件数。保存済みの台帳、既存の直しの適用、検索結果には影響しない"
+  },
   "report_top": 40
 }

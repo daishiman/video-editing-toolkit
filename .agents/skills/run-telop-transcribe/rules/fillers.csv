@@ -1,5 +1,5 @@
 id,from,to,match,mode,scope,note,source
-F01,要は,,literal,auto,any,口癖。テロップに入れない（09 では Vrew 10→完成 2。残った 2 は見落とし）,prompt+telop09
+F01,"(?<![^\s、，,。．.？！?!])要は",,regex,auto,any,文頭や区切りの直後の口癖を消す。「必要はない」「この戦略の要は」「要は」のような語中や引用の用法は残す,prompt+telop09+telop10
 F02,やっぱ(?!り),,regex,auto,any,口癖（09 では 5→0）,prompt+telop09
 F03,やっぱり,,literal,review,any,文脈上必要なら残す（09 では 4→0）,prompt+telop09
 F26,(?:あの|えっと|えーと|ええと|まあ|まぁ)ですね(?=[、 ]|$),,regex,auto,any,フィラーに「ですね」が付いた形（国語研 CSJ はこれもフィラーとして扱う。あのですね→）。F04〜F08 が先に「あの」「まあ」だけを消すと「ですね」が残るので、この位置に置いて先に当てる,research
